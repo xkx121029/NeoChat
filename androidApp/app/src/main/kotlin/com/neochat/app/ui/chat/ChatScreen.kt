@@ -2,6 +2,7 @@
 
 package com.neochat.app.ui.chat
 
+import android.app.Activity
 import android.content.ClipData
 import android.content.Context
 import androidx.compose.foundation.background
@@ -22,6 +23,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -48,7 +50,9 @@ import com.neochat.app.ui.theme.Space
 import com.neochat.protocol.errors.ErrorAction
 import com.neochat.protocol.errors.ErrorObject
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * 普通对话整屏：渐变页面底（L01→L02）、顶栏、消息列表/空态、输入栏，外加提示条与消息菜单。
@@ -84,6 +88,7 @@ public fun ChatScreen(
     val messageCopiedNotice = stringResource(R.string.chat_copied)
     val codeCopiedNotice = stringResource(R.string.chat_copied_code)
     val messageDeletedNotice = stringResource(R.string.chat_deleted)
+    val attachFailedNotice = stringResource(R.string.attachment_pick_failed)
     val unresolvedPromptNotice = stringResource(R.string.prompt_unresolved)
     val currentModel = store.config.model
     val chinese = LocalResources.current.configuration.locales[0].language.startsWith("zh")
@@ -119,12 +124,33 @@ public fun ChatScreen(
         },
         onDismissError = { viewModel.dismissError(it) },
     )
+    // 选择器的回执只能回到 Activity：这里登记一个接收者，换会话/退出时撤掉，避免拿着旧 ViewModel。
+    val activity = context as? Activity
+    val onPicked: (android.net.Uri) -> Unit = remember(context, viewModel, attachFailedNotice) {
+        { uri ->
+            scope.launch {
+                val document = withContext(Dispatchers.IO) { readDocument(context, uri) }
+                if (document == null) {
+                    snackbarHost.showSnackbar(attachFailedNotice)
+                } else {
+                    viewModel.attach(document.name, document.mime, document.bytes)
+                }
+            }
+        }
+    }
+    DisposableEffect(context, onPicked) {
+        AttachmentPicker.register(onPicked)
+        onDispose { AttachmentPicker.unregister(onPicked) }
+    }
     val input = InputCallbacks(
         onDraftChange = viewModel::updateDraft,
         onSend = {
             if (store.isReady) viewModel.submit() else requireProvider()
         },
         onStop = viewModel::stop,
+        onPickImage = { activity?.let(AttachmentPicker::pickImage) },
+        onPickFile = { activity?.let(AttachmentPicker::pickFile) },
+        onRemoveAttachment = viewModel::removeAttachment,
     )
 
     // "/" 开头即为提示词面板的触发：把斜杠之后那段文字带进搜索框，草稿本身清空。
@@ -299,6 +325,9 @@ private fun ChatFrame(
                     onDraftChange = input.onDraftChange,
                     onSend = input.onSend,
                     onStop = input.onStop,
+                    onPickImage = input.onPickImage,
+                    onPickFile = input.onPickFile,
+                    onRemoveAttachment = input.onRemoveAttachment,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = Space.gutter)

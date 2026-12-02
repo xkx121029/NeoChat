@@ -1,5 +1,6 @@
 package com.neochat.app.chat
 
+import com.neochat.app.attachment.AttachmentDraft
 import com.neochat.app.data.ChatStore
 import com.neochat.app.data.ConversationSummary
 import com.neochat.app.data.SearchHit
@@ -35,6 +36,7 @@ internal class FakeChatStore : ChatStore {
     var lastCostEstimate: Double? = null
     var reloaded: MutableList<String> = mutableListOf()
     val deletedMessages: MutableList<String> = mutableListOf()
+    var lastDrafts: List<AttachmentDraft> = emptyList()
 
     private var sequence: Int = 0
 
@@ -73,14 +75,21 @@ internal class FakeChatStore : ChatStore {
         return restoreMessages
     }
 
-    override suspend fun beginTurn(conversationId: String, userText: String, model: String?): TurnRefs {
+    override suspend fun beginTurn(
+        conversationId: String,
+        userText: String,
+        model: String?,
+        attachments: List<AttachmentDraft>,
+    ): TurnRefs {
         sequence += 1
+        lastDrafts = attachments
         return TurnRefs(
             conversationId = conversationId,
             userMessageId = "user-$sequence",
             assistantMessageId = "assistant-$sequence",
             textPartId = "text-$sequence",
             reasoningPartId = "reasoning-$sequence",
+            attachmentIds = attachments.mapIndexed { index, _ -> "attachment-$sequence-$index" },
         )
     }
 

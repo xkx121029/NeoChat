@@ -1,6 +1,12 @@
 package com.neochat.app.chat
 
+import com.neochat.app.attachment.AttachmentDraft
+import com.neochat.app.attachment.AttachmentFiles
+import com.neochat.app.attachment.AttachmentIntake
+import com.neochat.app.attachment.IntakeOutcome
+import com.neochat.app.attachment.AttachmentKind
 import com.neochat.app.data.ChatStore
+import com.neochat.app.data.StoredAttachment
 import com.neochat.app.data.ConversationSummary
 import com.neochat.app.data.StoredRole
 import com.neochat.app.data.StoredStatus
@@ -22,11 +28,15 @@ import com.neochat.protocol.StreamEvent
 import com.neochat.protocol.UsageCounts
 import com.neochat.protocol.errors.ErrorMapper
 import com.neochat.protocol.errors.ProviderFacts
+import com.neochat.protocol.request.AttachmentBytes
 import com.neochat.protocol.request.ChatRequest
 import com.neochat.protocol.request.ChatRole
 import com.neochat.protocol.request.MessagePart
+import java.io.File
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -34,6 +44,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import com.neochat.protocol.request.ChatMessage as RequestMessage
 
 /**
@@ -51,6 +62,8 @@ public class ChatViewModel(
     private val catalog: ModelCatalog = ModelCatalog(),
     private val prompts: PromptCatalog = NoPromptCatalog,
     private val environment: PromptEnvironment = PromptEnvironment(),
+    private val intake: AttachmentIntake = AttachmentIntake(AttachmentFiles(File(""))),
+    private val io: CoroutineDispatcher = Dispatchers.IO,
 ) {
 
     private val machine: ChatStateMachine = ChatStateMachine()
@@ -81,6 +94,17 @@ public class ChatViewModel(
 
     /** 内置 + 用户自建的提示词，"/" 面板的数据源。 */
     public val promptTemplates: StateFlow<List<PromptTemplate>> = mutableTemplates.asStateFlow()
+
+    /** `attachment.id` → 落盘信息：协议层要 base64 时按它读文件。 */
+    private val linked: MutableMap<String, ChatAttachmentUi> = mutableMapOf()
+    private val uploads: MutableMap<Long, Job> = mutableMapOf()
+
+    /**
+     * 已落盘的图片字节（按相对路径，最多 32 MiB，先进先出淘汰）。发送时协议层要 base64，
+     * 有缓存就不必在主线程读 10 MiB 的文件；被淘汰的与历史会话里的图回落到磁盘读。
+     */
+    private val cachedBytes: MutableMap<String, ByteArray> = LinkedHashMap()
+    private var cachedSize: Long = 0L
 
     private var activeRun: ChatRun? = null
     private var activeTurn: TurnRefs? = null
@@ -117,9 +141,54 @@ public class ChatViewModel(
             databaseIds[userLocalId] = turn.userMessageId
             databaseIds[assistantLocalId] = turn.assistantMessageId
             if (token != generation) return@launch
+            val bound = submission.attachments.mapIndexed { index, attachment ->
+                attachment.copy(dbId = turn.attachmentIds.getOrNull(index))
+            }
+            bound.forEach { attachment -> attachment.dbId?.let { linked[it] = attachment } }
+            publish(machine.bindAttachments(userLocalId, turn.attachmentIds))
             activeTurn = turn
-            startStream(submission, token)
+            startStream(submission, bound, token)
         }
+    }
+
+    /**
+     * 输入栏选中一个文件：先挂一枚"读数中"的 chip，再在后台判类型、比上限、算 sha256、落盘。
+     * PDF 逐页抽文本，进度回灌到 chip 上；用户删掉 chip 就取消抽取。
+     */
+    public fun attach(name: String, mime: String?, bytes: ByteArray) {
+        val localId = machine.newAttachmentId()
+        publish(
+            machine.addPending(
+                ChatAttachmentUi(
+                    id = localId,
+                    sha256 = "",
+                    name = name,
+                    mime = mime.orEmpty(),
+                    kind = AttachmentKind.OTHER,
+                    sizeBytes = bytes.size.toLong(),
+                    localPath = "",
+                    status = AttachmentStatus.READING,
+                ),
+            ),
+        )
+        uploads[localId] = scope.launch {
+            val outcome = withContext(io) {
+                intake.ingest(name, mime, bytes) { page, total ->
+                    scope.launch { publish(machine.updatePending(localId) { chip -> chip.extracting(page, total) }) }
+                }
+            }
+            uploads.remove(localId)
+            if (outcome is IntakeOutcome.Accepted && outcome.draft.kind == AttachmentKind.IMAGE) {
+                rememberBytes(outcome.draft.localPath, bytes)
+            }
+            publish(complete(localId, outcome))
+        }
+    }
+
+    /** 删掉一枚 chip：抽取中的一并取消，落盘文件留着（同 sha256 的下次直接复用）。 */
+    public fun removeAttachment(id: Long) {
+        uploads.remove(id)?.cancel()
+        publish(machine.removePending(id))
     }
 
     public fun retry() {
@@ -135,7 +204,7 @@ public class ChatViewModel(
             databaseIds[assistantLocalId] = turn.assistantMessageId
             if (token != generation) return@launch
             activeTurn = turn
-            startStream(submission, token)
+            startStream(submission, submission.attachments, token)
         }
     }
 
@@ -162,7 +231,7 @@ public class ChatViewModel(
             databaseIds[assistantLocalId] = turn.assistantMessageId
             if (token != generation) return@launch
             activeTurn = turn
-            startStream(submission, token)
+            startStream(submission, submission.attachments, token)
         }
     }
 
@@ -326,6 +395,7 @@ public class ChatViewModel(
                         interrupted = message.status != StoredStatus.COMPLETE,
                         usage = message.usage,
                         model = message.model,
+                        attachments = message.attachments.map { stored -> stored.toUi(machine.newAttachmentId()) },
                     )
                 },
             ),
@@ -336,7 +406,12 @@ public class ChatViewModel(
     }
 
     private suspend fun beginTurn(submission: ChatSubmission): TurnRefs? = try {
-        store.beginTurn(ensureConversation(), submission.text, provider.config.model)
+        store.beginTurn(
+            ensureConversation(),
+            submission.text,
+            provider.config.model,
+            submission.attachments.map { it.toDraft() },
+        )
     } catch (failure: Throwable) {
         publish(machine.failWithoutStream(ErrorMapper.internal(facts(), failure.toString())))
         null
@@ -352,8 +427,10 @@ public class ChatViewModel(
     private suspend fun ensureConversation(): String =
         conversationId ?: store.createConversation().also { conversationId = it }
 
-    private fun startStream(submission: ChatSubmission, token: Long) {
-        val started = runCatching { engine.start(buildRequest(submission)) { event -> onEvent(token, event) } }
+    private fun startStream(submission: ChatSubmission, current: List<ChatAttachmentUi>, token: Long) {
+        val started = runCatching {
+            engine.start(buildRequest(submission, current), ::attachmentBytes) { event -> onEvent(token, event) }
+        }
         activeRun = started.getOrNull()
         started.exceptionOrNull()?.let { failure ->
             val error = ErrorMapper.internal(facts(), failure.toString())
@@ -361,6 +438,49 @@ public class ChatViewModel(
             publish(machine.failWithoutStream(error))
         }
     }
+
+    /** 协议层编码图片 part 时按 `attachment.id` 回调这里：读落盘字节并转 base64。 */
+    private fun attachmentBytes(id: String): AttachmentBytes? {
+        val attachment = linked[id] ?: return null
+        val bytes = cachedBytes[attachment.localPath] ?: intake.readBytes(attachment.localPath) ?: return null
+        return AttachmentBytes(mime = attachment.mime, base64 = BASE64.encodeToString(bytes))
+    }
+
+    /** 入缓存并淘汰最旧的，保证内存上限固定。 */
+    private fun rememberBytes(localPath: String, bytes: ByteArray) {
+        if (bytes.size > CACHE_LIMIT) return
+        cachedSize -= cachedBytes.put(localPath, bytes)?.size?.toLong() ?: 0L
+        cachedSize += bytes.size
+        val iterator = cachedBytes.entries.iterator()
+        while (cachedSize > CACHE_LIMIT && iterator.hasNext()) {
+            cachedSize -= iterator.next().value.size
+            iterator.remove()
+        }
+    }
+
+    private fun complete(id: Long, outcome: IntakeOutcome): ChatUiState = when (outcome) {
+        is IntakeOutcome.Accepted -> machine.updatePending(id) { chip -> chip.withDraft(outcome.draft) }
+        is IntakeOutcome.Rejected -> machine.updatePending(id) { chip ->
+            chip.copy(status = AttachmentStatus.FAILED, rejection = outcome.reason)
+        }
+    }
+
+    private fun ChatAttachmentUi.extracting(page: Int, total: Int): ChatAttachmentUi =
+        copy(status = AttachmentStatus.EXTRACTING, progress = page, total = total)
+
+    private fun ChatAttachmentUi.withDraft(draft: AttachmentDraft): ChatAttachmentUi = copy(
+        sha256 = draft.sha256,
+        name = draft.name,
+        mime = draft.mime,
+        kind = draft.kind,
+        sizeBytes = draft.sizeBytes,
+        localPath = draft.localPath,
+        text = draft.extractedText,
+        pageCount = draft.pageCount,
+        progress = draft.pageCount ?: progress,
+        total = draft.pageCount ?: total,
+        status = AttachmentStatus.READY,
+    )
 
     /** 起新请求前先把上一路回调作废：`generation` 一变，旧句柄再送什么进来都被丢掉。 */
     private fun detach() {
@@ -416,15 +536,64 @@ public class ChatViewModel(
         )
     }
 
-    private fun buildRequest(submission: ChatSubmission): ChatRequest = ChatRequest(
-        model = provider.config.model,
-        system = firstTurnSystemPrompt(submission),
-        messages = submission.history.map { turn ->
-            RequestMessage(
-                role = if (turn.role == MessageRole.USER) ChatRole.USER else ChatRole.ASSISTANT,
-                parts = listOf(MessagePart.Text(turn.text)),
-            )
-        },
+    private fun buildRequest(submission: ChatSubmission, current: List<ChatAttachmentUi>): ChatRequest =
+        ChatRequest(
+            model = provider.config.model,
+            system = firstTurnSystemPrompt(submission),
+            messages = submission.history.mapIndexed { index, turn ->
+                val attachments = if (index == submission.history.lastIndex) current else turn.attachments
+                RequestMessage(
+                    role = if (turn.role == MessageRole.USER) ChatRole.USER else ChatRole.ASSISTANT,
+                    parts = partsOf(turn, attachments),
+                )
+            },
+        )
+
+    /**
+     * 一轮的 part：正文 → 图片（`data_ref` 指向附件行，协议层拼 data URL）→ 文本类附件。
+     * 文本类统一成"附件：文件名 + 正文"的 text part：OpenAI 兼容层不收 PDF 本体（`providers.md` §3.1）。
+     */
+    private fun partsOf(turn: ChatTurn, attachments: List<ChatAttachmentUi>): List<MessagePart> {
+        val parts = ArrayList<MessagePart>(attachments.size + 1)
+        if (turn.text.isNotBlank()) parts += MessagePart.Text(turn.text)
+        attachments.forEach { attachment ->
+            when (attachment.kind) {
+                AttachmentKind.IMAGE -> attachment.dbId?.let { id ->
+                    parts += MessagePart.Image(mime = attachment.mime, dataRef = id, detail = IMAGE_DETAIL)
+                }
+                AttachmentKind.PDF, AttachmentKind.TEXT, AttachmentKind.CODE, AttachmentKind.DOC -> {
+                    attachment.text?.takeIf { it.isNotBlank() }?.let { text ->
+                        parts += MessagePart.Text(ATTACHMENT_TEXT_HEADER.format(attachment.name) + text)
+                    }
+                }
+                AttachmentKind.OTHER -> Unit
+            }
+        }
+        return parts
+    }
+
+    private fun StoredAttachment.toUi(chipId: Long): ChatAttachmentUi = ChatAttachmentUi(
+        id = chipId,
+        sha256 = sha256,
+        name = name,
+        mime = mime,
+        kind = kind,
+        sizeBytes = sizeBytes,
+        localPath = localPath,
+        pageCount = pageCount,
+        text = extractedText,
+        dbId = id,
+    ).also { ui -> ui.dbId?.let { id -> linked[id] = ui } }
+
+    private fun ChatAttachmentUi.toDraft(): AttachmentDraft = AttachmentDraft(
+        sha256 = sha256,
+        name = name,
+        mime = mime,
+        kind = kind,
+        sizeBytes = sizeBytes,
+        localPath = localPath,
+        pageCount = pageCount,
+        extractedText = text,
     )
 
     /**
@@ -448,6 +617,19 @@ public class ChatViewModel(
         clipboard = runCatching { environment.clipboard.text() }.getOrNull(),
         userInput = userInput,
     )
+
+    private companion object {
+        /** OpenAI 的 `detail` 档位；`auto` 由端点按分辨率自己决定。 */
+        const val IMAGE_DETAIL: String = "auto"
+
+        /** 文本类附件在请求里的抬头；名字取自落盘文件名。 */
+        const val ATTACHMENT_TEXT_HEADER: String = "附件：%s\n"
+
+        val BASE64: java.util.Base64.Encoder = java.util.Base64.getEncoder()
+
+        /** 图片字节缓存上限：32 MiB，够放几张原图而不至于把进程撑爆。 */
+        const val CACHE_LIMIT: Long = 33_554_432L
+    }
 
     private fun facts(): ProviderFacts = ProviderFacts(
         provider = ProviderConfigStore.PROVIDER_ID,

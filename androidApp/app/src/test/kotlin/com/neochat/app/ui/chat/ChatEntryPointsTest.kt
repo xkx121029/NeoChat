@@ -35,6 +35,7 @@ import com.neochat.app.ui.NavigationState
 import com.neochat.app.ui.theme.NeoChatTheme
 import com.neochat.protocol.StreamEvent
 import com.neochat.protocol.UsageCounts
+import com.neochat.app.chat.AttachmentReader
 import com.neochat.protocol.request.ChatRequest
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -167,7 +168,11 @@ class ChatEntryPointsTest {
 
 /** 不发起任何请求的引擎：这组测试只看界面。 */
 private object NoEngine : ChatEngine {
-    override fun start(request: ChatRequest, onEvent: (StreamEvent) -> Unit): ChatRun = ChatRun {}
+    override fun start(
+        request: ChatRequest,
+        attachments: AttachmentReader,
+        onEvent: (StreamEvent) -> Unit,
+    ): ChatRun = ChatRun {}
 
     override fun close(): Unit = Unit
 }

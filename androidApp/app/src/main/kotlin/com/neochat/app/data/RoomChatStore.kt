@@ -2,6 +2,8 @@ package com.neochat.app.data
 
 import androidx.room.Transactor
 import androidx.room.useWriterConnection
+import com.neochat.app.attachment.AttachmentDraft
+import com.neochat.app.attachment.AttachmentKind
 import com.neochat.protocol.ProviderCost
 import com.neochat.protocol.UsageCounts
 import java.util.concurrent.Executors
@@ -102,6 +104,7 @@ internal class RoomChatStore(
         val usage = db.usage().listForConversation(conversationId)
             .mapNotNull { entity -> entity.messageId?.let { id -> id to entity } }
             .toMap()
+        val attachments = db.attachments().listForConversation(conversationId).groupBy { it.messageId }
         val byId = rows.associateBy { it.id }
         val leaf = db.conversations().find(conversationId)?.activeLeafMessageId
         val branch = mutableListOf<MessageEntity>()
@@ -122,6 +125,7 @@ internal class RoomChatStore(
                 status = StoredStatus.of(row.status),
                 model = row.modelId,
                 usage = usage[row.id]?.toCounts(),
+                attachments = attachments[row.id].orEmpty().map { it.toStored() },
             )
         }
     }
@@ -131,7 +135,12 @@ internal class RoomChatStore(
         index.search(expression)
     }
 
-    override suspend fun beginTurn(conversationId: String, userText: String, model: String?): TurnRefs =
+    override suspend fun beginTurn(
+        conversationId: String,
+        userText: String,
+        model: String?,
+        attachments: List<AttachmentDraft>,
+    ): TurnRefs =
         withContext(writer) {
             writeTransaction {
                 val at = now()
@@ -154,12 +163,17 @@ internal class RoomChatStore(
                 val userPartId = Uuid7.next(at)
                 db.parts().insert(partRow(userPartId, userMessageId, USER_TEXT_INDEX, KIND_TEXT, userText, at))
                 index.write(userPartId)
-                if (conversation != null && conversation.titleAuto && conversation.title.isBlank()) {
-                    db.conversations().retitleIfAuto(conversationId, titleOf(userText), at, Uuid7.revision())
+                val attachmentIds = attach(userMessageId, attachments, at)
+                // 只发了附件没打字时，标题取第一个附件的文件名——否则会话列表里是一行空标题。
+                val titleSource = userText.ifBlank { attachments.firstOrNull()?.name.orEmpty() }
+                if (conversation != null && conversation.titleAuto && conversation.title.isBlank() &&
+                    titleSource.isNotBlank()
+                ) {
+                    db.conversations().retitleIfAuto(conversationId, titleOf(titleSource), at, Uuid7.revision())
                 }
                 val assistant = insertAssistant(conversationId, userMessageId, model, at)
                 db.conversations().touch(conversationId, at, 2, assistant.assistantMessageId, Uuid7.revision())
-                assistant.copy(userMessageId = userMessageId)
+                assistant.copy(userMessageId = userMessageId, attachmentIds = attachmentIds)
             }
         }
 
@@ -264,6 +278,47 @@ internal class RoomChatStore(
         scope.cancel()
     }
 
+    /**
+     * 把这一轮的附件挂到用户消息上：`sha256` 已有行就复用（同一个文件重复发只有一行），
+     * 新链接才加引用计数——`message_attachment` 主键挡住同一条消息里的重复插入。
+     */
+    private suspend fun attach(messageId: String, drafts: List<AttachmentDraft>, at: Long): List<String> {
+        val ids = ArrayList<String>(drafts.size)
+        drafts.forEachIndexed { index, draft ->
+            val existing = db.attachments().findBySha256(draft.sha256)
+            val id = existing?.id ?: Uuid7.next(at).also { fresh ->
+                db.attachments().insert(
+                    AttachmentEntity(
+                        id = fresh,
+                        sha256 = draft.sha256,
+                        sizeBytes = draft.sizeBytes,
+                        mime = draft.mime,
+                        kind = draft.kind.wire,
+                        localPath = draft.localPath,
+                        pageCount = draft.pageCount?.toLong(),
+                        extractedText = draft.extractedText,
+                        refCount = 0,
+                        createdAt = at,
+                        deletedAt = null,
+                    ),
+                )
+            }
+            val linked = db.attachments().link(
+                MessageAttachmentEntity(
+                    messageId = messageId,
+                    attachmentId = id,
+                    partIndex = index.toLong() + 1,
+                    roleHint = ROLE_HINT_USER,
+                ),
+            )
+            if (linked >= 0) {
+                if (existing?.deletedAt != null) db.attachments().revive(id) else db.attachments().countReference(id)
+            }
+            ids += id
+        }
+        return ids
+    }
+
     private suspend fun insertAssistant(
         conversationId: String,
         parentId: String?,
@@ -309,6 +364,7 @@ internal class RoomChatStore(
         const val ASSISTANT_TEXT_INDEX = 1L
         const val PROVIDER_ID = "openai_compatible"
         const val DEFAULT_CURRENCY = "USD"
+        const val ROLE_HINT_USER = "user_input"
 
         fun newWriter(): CoroutineDispatcher =
             Executors.newSingleThreadExecutor { runnable -> Thread(runnable, "neochat-db-writer") }
@@ -325,6 +381,19 @@ private fun UsageRecordEntity.toCounts(): UsageCounts = UsageCounts(
     estimated = isEstimate,
     errorBoundPct = errorBoundPct,
     providerCost = providerCost?.let { ProviderCost(it.toString(), currency) },
+)
+
+/** 附件投影 → 界面与服务层共用的形状（显示名取落盘文件名）。 */
+private fun AttachmentRow.toStored(): StoredAttachment = StoredAttachment(
+    id = id,
+    sha256 = sha256,
+    name = localPath.substringAfterLast('/'),
+    mime = mime,
+    kind = AttachmentKind.of(kind),
+    sizeBytes = sizeBytes,
+    localPath = localPath,
+    pageCount = pageCount?.toInt(),
+    extractedText = extractedText,
 )
 
 /** 库里的会话行 → 列表用的一行。 */

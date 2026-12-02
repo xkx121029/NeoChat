@@ -237,4 +237,22 @@
     <string name="model_edit_title">编辑模型</string>
     <string name="model_key">模型 ID（线上名）</string>
     <string name="model_display_name">显示名称</string>
+    <!-- 附件（M3-AND-001）：输入栏 chip、气泡里的附件行、被拒原因。 -->
+    <string name="attachment_attach">添加附件</string>
+    <string name="attachment_menu_photo">照片</string>
+    <string name="attachment_menu_file">文件</string>
+    <string name="attachment_remove">移除附件</string>
+    <string name="attachment_name_label">附件：%1$s</string>
+    <string name="attachment_reading">读取中</string>
+    <string name="attachment_extracting">%1$d/%2$d 页</string>
+    <string name="attachment_failed_too_large">超过 %1$s 上限</string>
+    <string name="attachment_failed_unsupported">不支持这种文件</string>
+    <string name="attachment_failed_empty">文件为空</string>
+    <string name="attachment_failed_encoding">不是 UTF-8 文本</string>
+    <string name="attachment_failed_pdf_no_text">PDF 没有文本层，扫描件暂不支持</string>
+    <string name="attachment_failed_pdf_broken">PDF 解析失败</string>
+    <string name="attachment_failed_io">保存失败</string>
+    <string name="attachment_pick_failed">无法读取这个文件</string>
+    <string name="attachment_pages">%1$d 页</string>
+    <string name="attachment_meta_separator">" · "</string>
 </resources>

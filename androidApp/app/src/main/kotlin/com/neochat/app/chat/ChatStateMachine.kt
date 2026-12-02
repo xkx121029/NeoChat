@@ -42,6 +42,7 @@ public class ChatStateMachine {
                     interrupted = restored.interrupted,
                     usage = restored.usage,
                     model = restored.model,
+                    attachments = restored.attachments,
                 )
             },
         )
@@ -66,19 +67,62 @@ public class ChatStateMachine {
         return state
     }
 
-    /** 提交输入框内容；空白或有请求在飞时返回 null，界面据此不发请求。`model` 记进这一轮。 */
+    /**
+     * 提交输入框内容；没有正文也没有可发附件、有请求在飞、或附件还没准备好时返回 null。
+     * 待发 chip 随这条用户消息一起进气泡，`pending` 清空。
+     */
     public fun submit(model: String? = null): ChatSubmission? {
         val text = state.draft.trim()
-        if (text.isEmpty() || state.isBusy) return null
-        val history = state.messages.mapNotNull { it.asTurn() } + ChatTurn(MessageRole.USER, text)
+        val ready = state.pending.filter { it.status == AttachmentStatus.READY }
+        if ((text.isEmpty() && ready.isEmpty()) || state.isBusy || state.attachmentsBlocking) return null
+        val history = state.messages.mapNotNull { it.asTurn() } + ChatTurn(MessageRole.USER, text, ready)
         state = state.copy(
             sessionStarted = true,
             draft = "",
             phase = ChatPhase.CONNECTING,
-            messages = state.messages + userMessage(text) + assistantMessage(model),
+            pending = emptyList(),
+            messages = state.messages + userMessage(text, ready) + assistantMessage(model),
         )
-        return ChatSubmission(text = text, history = history)
+        return ChatSubmission(text = text, history = history, attachments = ready)
     }
+
+    /** 附件落库后把 `attachment.id` 回填到那条用户消息上：重试/重新生成靠它重建 `data_ref`。 */
+    public fun bindAttachments(messageId: Long, ids: List<String>): ChatUiState {
+        state = state.copy(
+            messages = state.messages.map { message ->
+                if (message.id != messageId) {
+                    message
+                } else {
+                    message.copy(
+                        attachments = message.attachments.mapIndexed { index, attachment ->
+                            ids.getOrNull(index)?.let { attachment.copy(dbId = it) } ?: attachment
+                        },
+                    )
+                }
+            },
+        )
+        return state
+    }
+
+    /** 输入栏新增一枚 chip（读数/抽取中）。 */
+    public fun addPending(attachment: ChatAttachmentUi): ChatUiState {
+        state = state.copy(pending = state.pending + attachment)
+        return state
+    }
+
+    /** chip 的状态推进：进度、就绪、失败都走这一条。 */
+    public fun updatePending(id: Long, transform: (ChatAttachmentUi) -> ChatAttachmentUi): ChatUiState {
+        state = state.copy(pending = state.pending.map { if (it.id == id) transform(it) else it })
+        return state
+    }
+
+    public fun removePending(id: Long): ChatUiState {
+        state = state.copy(pending = state.pending.filterNot { it.id == id })
+        return state
+    }
+
+    /** chip 的进程内 id 与消息 id 共用一条自增序列：两处都只是界面键，不需要各自的命名空间。 */
+    public fun newAttachmentId(): Long = nextId++
 
     /** 一个流事件推进一次状态。工具调用与 notice 在 M1 不渲染，保持原状态。 */
     public fun onStreamEvent(event: StreamEvent): ChatUiState {
@@ -108,7 +152,11 @@ public class ChatStateMachine {
         val lastUser = state.messages.lastOrNull { it.role == MessageRole.USER } ?: return null
         val kept = state.messages.dropLastWhile { it.role == MessageRole.ASSISTANT }
         state = state.copy(phase = ChatPhase.CONNECTING, messages = kept + assistantMessage(model))
-        return ChatSubmission(text = lastUser.text, history = kept.mapNotNull { it.asTurn() })
+        return ChatSubmission(
+            text = lastUser.text,
+            history = kept.mapNotNull { it.asTurn() },
+            attachments = lastUser.attachments,
+        )
     }
 
     /**
@@ -125,7 +173,11 @@ public class ChatStateMachine {
         val kept = state.messages.take(index)
         val lastUser = kept.lastOrNull { it.role == MessageRole.USER } ?: return null
         state = state.copy(phase = ChatPhase.CONNECTING, messages = kept + assistantMessage(model))
-        return ChatSubmission(text = lastUser.text, history = kept.mapNotNull { it.asTurn() })
+        return ChatSubmission(
+            text = lastUser.text,
+            history = kept.mapNotNull { it.asTurn() },
+            attachments = lastUser.attachments,
+        )
     }
 
     /**
@@ -176,13 +228,14 @@ public class ChatStateMachine {
         )
     }
 
-    private fun userMessage(text: String): ChatMessageUi = ChatMessageUi(nextId++, MessageRole.USER, text = text)
+    private fun userMessage(text: String, attachments: List<ChatAttachmentUi> = emptyList()): ChatMessageUi =
+        ChatMessageUi(nextId++, MessageRole.USER, text = text, attachments = attachments)
 
     private fun assistantMessage(model: String? = null): ChatMessageUi =
         ChatMessageUi(nextId++, MessageRole.ASSISTANT, streaming = true, model = model)
 
     private fun ChatMessageUi.asTurn(): ChatTurn? = when {
-        text.isBlank() -> null
-        else -> ChatTurn(role, text)
+        text.isBlank() && attachments.isEmpty() -> null
+        else -> ChatTurn(role, text, attachments)
     }
 }

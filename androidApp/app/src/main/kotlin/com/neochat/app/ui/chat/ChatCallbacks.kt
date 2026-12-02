@@ -20,4 +20,7 @@ internal class InputCallbacks(
     val onDraftChange: (String) -> Unit,
     val onSend: () -> Unit,
     val onStop: () -> Unit,
+    val onPickImage: () -> Unit = {},
+    val onPickFile: () -> Unit = {},
+    val onRemoveAttachment: (Long) -> Unit = {},
 )

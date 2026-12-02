@@ -1,5 +1,7 @@
 package com.neochat.app.data
 
+import com.neochat.app.attachment.AttachmentDraft
+import com.neochat.app.attachment.AttachmentKind
 import com.neochat.protocol.UsageCounts
 import kotlinx.coroutines.flow.Flow
 
@@ -19,6 +21,19 @@ public enum class StoredStatus(public val wire: String) {
     }
 }
 
+/** 从库里读回的一条附件引用：`attachment` 行 + 它挂在哪条消息上。 */
+public data class StoredAttachment(
+    val id: String,
+    val sha256: String,
+    val name: String,
+    val mime: String,
+    val kind: AttachmentKind,
+    val sizeBytes: Long,
+    val localPath: String,
+    val pageCount: Int? = null,
+    val extractedText: String? = null,
+)
+
 /** 从库里读回的一条消息：正文与思考分别来自两个 part，用量来自 `usage_record`。 */
 public data class StoredMessage(
     val id: String,
@@ -28,6 +43,7 @@ public data class StoredMessage(
     val status: StoredStatus,
     val model: String? = null,
     val usage: UsageCounts? = null,
+    val attachments: List<StoredAttachment> = emptyList(),
 )
 
 /**
@@ -70,6 +86,8 @@ public data class TurnRefs(
     val assistantMessageId: String,
     val textPartId: String,
     val reasoningPartId: String,
+    /** 这一轮用户消息挂上的附件 id，顺序与传入的草稿一致（请求里的 `data_ref` 用它）。 */
+    val attachmentIds: List<String> = emptyList(),
 )
 
 /**
@@ -111,8 +129,16 @@ public interface ChatStore {
     /** 从 `active_leaf_message_id` 回溯出活跃分支，按时间正序返回。 */
     suspend fun loadMessages(conversationId: String): List<StoredMessage>
 
-    /** 插入用户消息与助手消息（助手 `status='streaming'`），并顺手更新会话的标题与活跃叶。 */
-    suspend fun beginTurn(conversationId: String, userText: String, model: String?): TurnRefs
+    /**
+     * 插入用户消息与助手消息（助手 `status='streaming'`），并顺手更新会话的标题与活跃叶。
+     * 附件行与 `message_attachment` 在同一事务里落：`sha256` 相同的只留一行，引用计数加一。
+     */
+    suspend fun beginTurn(
+        conversationId: String,
+        userText: String,
+        model: String?,
+        attachments: List<AttachmentDraft> = emptyList(),
+    ): TurnRefs
 
     /** 重试：不再插用户消息，只在上一条用户消息下挂一个新的助手兄弟。 */
     suspend fun beginRetry(conversationId: String, parentMessageId: String?, model: String?): TurnRefs

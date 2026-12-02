@@ -27,7 +27,11 @@ class ChatViewModelTest {
         var closed: Boolean = false
         var startFailure: Throwable? = null
 
-        override fun start(request: ChatRequest, onEvent: (StreamEvent) -> Unit): ChatRun {
+        override fun start(
+            request: ChatRequest,
+            attachments: AttachmentReader,
+            onEvent: (StreamEvent) -> Unit,
+        ): ChatRun {
             startFailure?.let { throw it }
             requests += request
             callbacks += onEvent

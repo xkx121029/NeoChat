@@ -69,6 +69,7 @@ dependencies {
     implementation(libs.room.runtime)
     implementation(libs.room.ktx)
     implementation(libs.sqlite.bundled)
+    implementation(libs.pdfbox.android)
     ksp(libs.room.compiler)
 
     testImplementation(libs.junit.jupiter)

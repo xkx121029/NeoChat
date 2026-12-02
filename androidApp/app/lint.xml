@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<lint>
+    <!--
+      pdfbox-android 用 org.bouncycastle（bcpkix/bcprov）做 PDF 数字签名校验，那两个 jar 里的
+      X509TrustManager 是空实现。它们是我们改不了的第三方字节码，也不参与本 App 的任何 TLS/证书校验；
+      这里只对这两个 jar 关掉该检查，仓库自己的网络代码仍然受 TrustAllX509TrustManager 约束。
+      如需彻底消除：把 bouncycastle 从 pdfbox-android 的传递依赖里排除，代价是签名 PDF 的数字签名校验失效。
+    -->
+    <issue id="TrustAllX509TrustManager">
+        <ignore regexp="(bcpkix|bcprov)-jdk15to18.*\.jar" />
+    </issue>
+</lint>

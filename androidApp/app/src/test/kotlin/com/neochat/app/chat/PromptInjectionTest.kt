@@ -38,7 +38,11 @@ class PromptInjectionTest {
         val requests: MutableList<ChatRequest> = mutableListOf()
         private val callbacks: MutableList<(StreamEvent) -> Unit> = mutableListOf()
 
-        override fun start(request: ChatRequest, onEvent: (StreamEvent) -> Unit): ChatRun {
+        override fun start(
+            request: ChatRequest,
+            attachments: AttachmentReader,
+            onEvent: (StreamEvent) -> Unit,
+        ): ChatRun {
             requests += request
             callbacks += onEvent
             return ChatRun { }

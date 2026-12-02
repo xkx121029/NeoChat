@@ -62,6 +62,8 @@ internal abstract class NeoChatDatabase : RoomDatabase() {
 
     abstract fun promptTemplates(): PromptTemplateDao
 
+    abstract fun attachments(): AttachmentDao
+
     companion object {
 
         const val NAME: String = "neochat.db"

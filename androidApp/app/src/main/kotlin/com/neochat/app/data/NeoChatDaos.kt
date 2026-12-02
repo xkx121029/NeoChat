@@ -351,3 +351,64 @@ internal data class PartIndexEntity(
     val kind: String,
     val body: String?,
 )
+
+/**
+ * `attachment` / `message_attachment` 两张表。`sha256` 是内容去重键（DDL 里唯一约束），
+ * `ref_count` 是引用计数：删会话时只减引用，被别的消息共用的附件不跟着消失。
+ */
+@Dao
+internal interface AttachmentDao {
+
+    @Query("SELECT * FROM attachment WHERE sha256 = :sha256 LIMIT 1")
+    suspend fun findBySha256(sha256: String): AttachmentEntity?
+
+    @Query("SELECT COUNT(*) FROM attachment")
+    suspend fun countAll(): Long
+
+    @Query("SELECT COUNT(*) FROM message_attachment")
+    suspend fun countLinks(): Long
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insert(entity: AttachmentEntity)
+
+    /** 复活一条曾被软删的同内容附件：字节仍在原路径，只清 `deleted_at` 并加一次引用。 */
+    @Query("UPDATE attachment SET deleted_at = NULL, ref_count = ref_count + 1 WHERE id = :id")
+    suspend fun revive(id: String)
+
+    @Query("UPDATE attachment SET ref_count = ref_count + 1 WHERE id = :id")
+    suspend fun countReference(id: String)
+
+    /** 同一 (message, attachment, part_index) 只认一次；返回 -1 表示这行本来就有。 */
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun link(entity: MessageAttachmentEntity): Long
+
+    @Query(
+        "SELECT a.* FROM attachment a JOIN message_attachment ma ON ma.attachment_id = a.id " +
+            "WHERE ma.message_id = :messageId ORDER BY ma.part_index ASC",
+    )
+    suspend fun listForMessage(messageId: String): List<AttachmentEntity>
+
+    @Query(
+        "SELECT ma.message_id AS messageId, a.id AS id, a.sha256 AS sha256, a.size_bytes AS sizeBytes, " +
+            "a.mime AS mime, a.kind AS kind, a.local_path AS localPath, a.page_count AS pageCount, " +
+            "a.extracted_text AS extractedText FROM attachment a " +
+            "JOIN message_attachment ma ON ma.attachment_id = a.id " +
+            "JOIN message m ON m.id = ma.message_id " +
+            "WHERE m.conversation_id = :conversationId AND m.deleted_at IS NULL " +
+            "ORDER BY ma.message_id ASC, ma.part_index ASC",
+    )
+    suspend fun listForConversation(conversationId: String): List<AttachmentRow>
+}
+
+/** 会话内附件投影：带 `messageId`，读回消息时按它分组挂回去。 */
+internal data class AttachmentRow(
+    val messageId: String,
+    val id: String,
+    val sha256: String,
+    val sizeBytes: Long,
+    val mime: String,
+    val kind: String,
+    val localPath: String,
+    val pageCount: Long?,
+    val extractedText: String?,
+)

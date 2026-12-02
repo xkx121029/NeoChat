@@ -109,7 +109,11 @@ public fun MessageList(
                             .widthIn(max = Space.readingWidth),
                     ) {
                         if (message.role == MessageRole.USER) {
-                            UserBubble(text = message.text, columnWidth = columnWidth)
+                            UserBubble(
+                                text = message.text,
+                                columnWidth = columnWidth,
+                                attachments = message.attachments,
+                            )
                         } else {
                             AssistantMessage(
                                 message = message,

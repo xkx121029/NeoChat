@@ -3,6 +3,7 @@ package com.neochat.app
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Context
+import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import android.view.WindowInsetsController
@@ -21,6 +22,9 @@ import androidx.savedstate.SavedStateRegistry
 import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
+import com.neochat.app.attachment.AttachmentFiles
+import com.neochat.app.attachment.AttachmentIntake
+import com.neochat.app.attachment.PdfBoxTextSource
 import com.neochat.app.chat.ChatViewModel
 import com.neochat.app.chat.ProviderCatalog
 import com.neochat.app.chat.ProviderConfigStore
@@ -39,6 +43,7 @@ import com.neochat.app.prompt.ClipboardText
 import com.neochat.app.prompt.PromptEnvironment
 import com.neochat.app.ui.AppRoot
 import com.neochat.app.ui.NavigationState
+import com.neochat.app.ui.chat.AttachmentPicker
 import com.neochat.app.ui.theme.NeoChatTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -134,6 +139,16 @@ public class MainActivity : Activity(), LifecycleOwner, SavedStateRegistryOwner 
         super.onDestroy()
     }
 
+    /**
+     * 附件选择器的回执。这里不用 `registerForActivityResult`（它在 `androidx.activity` 里，
+     * 本 App 只有一个裸 Activity），请求码与相册/文件两个入口在 [AttachmentPicker] 里统一管理。
+     */
+    @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (resultCode == RESULT_OK) AttachmentPicker.deliver(requestCode, data?.data)
+    }
+
     /** 返回键顺序：关抽屉 → 退设置页 → 交回系统。 */
     @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
     override fun onBackPressed() {
@@ -224,6 +239,10 @@ private object ChatGraph {
                 settingsDao = database.settings(),
             ),
             environment = PromptEnvironment(clipboard = ClipboardText(::clipboardText)),
+            intake = AttachmentIntake(
+                files = AttachmentFiles(requireContext().filesDir),
+                pdf = PdfBoxTextSource(requireContext()),
+            ),
         )
     }
 

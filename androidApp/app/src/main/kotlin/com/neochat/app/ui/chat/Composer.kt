@@ -12,6 +12,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
@@ -23,6 +24,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -49,6 +52,7 @@ import com.neochat.app.R
 import com.neochat.app.chat.ChatPhase
 import com.neochat.app.chat.DraftCaret
 import com.neochat.app.chat.ChatUiState
+import com.neochat.app.ui.theme.AttachmentMetrics
 import com.neochat.app.ui.theme.LocalNeoColors
 import com.neochat.app.ui.theme.Metrics
 import com.neochat.app.ui.theme.Motion
@@ -68,6 +72,9 @@ public fun Composer(
     onSend: () -> Unit,
     onStop: () -> Unit,
     modifier: Modifier = Modifier,
+    onPickImage: () -> Unit = {},
+    onPickFile: () -> Unit = {},
+    onRemoveAttachment: (Long) -> Unit = {},
 ) {
     val colors = LocalNeoColors.current
     val radius by animateDpAsState(
@@ -82,36 +89,47 @@ public fun Composer(
         color = colors.chromeFill,
         border = BorderStroke(Stroke.hairline, colors.chromeHairline),
     ) {
-        Row(
+        Column(
             modifier = Modifier.padding(
                 start = Metrics.composerPaddingStart,
                 top = Metrics.composerPadding,
                 end = Metrics.composerPadding,
                 bottom = Metrics.composerPadding,
             ),
-            verticalAlignment = Alignment.Bottom,
-            horizontalArrangement = Arrangement.spacedBy(Metrics.composerKeyGap),
         ) {
-            DraftField(
-                draft = state.draft,
-                caret = state.caret,
-                onDraftChange = onDraftChange,
-                style = inputStyle,
-                placeholder = stringResource(R.string.composer_placeholder),
-            )
-            if (state.draft.isNotEmpty()) {
-                Text(
-                    text = stringResource(R.string.composer_char_count, state.draft.length),
-                    style = neoStyle(TypeScale.labelSmall).copy(color = colors.inkFaint),
-                    modifier = Modifier.padding(bottom = Space.xs),
+            if (state.pending.isNotEmpty()) {
+                AttachmentChips(
+                    attachments = state.pending,
+                    onRemove = onRemoveAttachment,
+                    modifier = Modifier.padding(bottom = AttachmentMetrics.chipsGap),
                 )
             }
-            SendKey(
-                phase = state.phase,
-                canSend = state.draft.isNotBlank(),
-                onSend = onSend,
-                onStop = onStop,
-            )
+            Row(
+                verticalAlignment = Alignment.Bottom,
+                horizontalArrangement = Arrangement.spacedBy(Metrics.composerKeyGap),
+            ) {
+                AttachKey(enabled = !state.isBusy, onPickImage = onPickImage, onPickFile = onPickFile)
+                DraftField(
+                    draft = state.draft,
+                    caret = state.caret,
+                    onDraftChange = onDraftChange,
+                    style = inputStyle,
+                    placeholder = stringResource(R.string.composer_placeholder),
+                )
+                if (state.draft.isNotEmpty()) {
+                    Text(
+                        text = stringResource(R.string.composer_char_count, state.draft.length),
+                        style = neoStyle(TypeScale.labelSmall).copy(color = colors.inkFaint),
+                        modifier = Modifier.padding(bottom = Space.xs),
+                    )
+                }
+                SendKey(
+                    phase = state.phase,
+                    canSend = state.canSend,
+                    onSend = onSend,
+                    onStop = onStop,
+                )
+            }
         }
     }
 }
@@ -164,6 +182,54 @@ private fun RowScope.DraftField(
             cursorBrush = SolidColor(colors.accent),
             maxLines = Metrics.composerMaxLines,
         )
+    }
+}
+
+/**
+ * 左侧回形针：相册与文件两个入口。相册走系统图片选择器，文件走文档选择器，
+ * 两边的回执都由 `AttachmentPicker` 交给 `MainActivity.onActivityResult`。
+ */
+@Composable
+private fun AttachKey(enabled: Boolean, onPickImage: () -> Unit, onPickFile: () -> Unit) {
+    val colors = LocalNeoColors.current
+    val interaction = remember { MutableInteractionSource() }
+    var menuOpen by remember { mutableStateOf(false) }
+    Box {
+        Box(
+            modifier = Modifier
+                .size(Metrics.composerKey)
+                .clip(CircleShape)
+                .clickable(
+                    interactionSource = interaction,
+                    indication = null,
+                    enabled = enabled,
+                    onClick = { menuOpen = true },
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_attach),
+                contentDescription = stringResource(R.string.attachment_attach),
+                modifier = Modifier.size(AttachmentMetrics.attachIcon),
+                tint = if (enabled) colors.inkMuted else colors.inkFaint,
+            )
+        }
+        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.attachment_menu_photo)) },
+                onClick = {
+                    menuOpen = false
+                    onPickImage()
+                },
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.attachment_menu_file)) },
+                onClick = {
+                    menuOpen = false
+                    onPickFile()
+                },
+            )
+        }
     }
 }
 
