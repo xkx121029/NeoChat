@@ -1,4 +1,4 @@
-@file:Suppress("FunctionNaming")
+@file:Suppress("FunctionNaming", "DEPRECATION")
 
 package com.neochat.app.ui.chat
 

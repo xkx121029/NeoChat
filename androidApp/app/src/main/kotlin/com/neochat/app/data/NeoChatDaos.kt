@@ -232,7 +232,7 @@ internal interface ProviderDao {
     @Query("SELECT * FROM provider WHERE deleted_at IS NULL ORDER BY sort_order ASC, created_at ASC")
     fun observeAlive(): Flow<List<ProviderEntity>>
 
-    @Query("SELECT * FROM model WHERE deleted_at IS NULL ORDER BY sort_order ASC, created_at ASC")
+    @Query("SELECT * FROM model WHERE deleted_at IS NULL ORDER BY created_at ASC, id ASC")
     fun observeModels(): Flow<List<ModelEntity>>
 
     @Query("SELECT * FROM provider_key WHERE deleted_at IS NULL")
@@ -250,7 +250,7 @@ internal interface ProviderDao {
 
     @Query(
         "SELECT * FROM model WHERE provider_id = :providerId AND deleted_at IS NULL " +
-            "ORDER BY sort_order ASC, created_at ASC LIMIT 1",
+            "ORDER BY created_at ASC, id ASC LIMIT 1",
     )
     suspend fun firstModel(providerId: String): ModelEntity?
 

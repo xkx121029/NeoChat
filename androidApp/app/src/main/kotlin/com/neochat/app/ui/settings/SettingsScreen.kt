@@ -1,4 +1,4 @@
-@file:Suppress("FunctionNaming")
+@file:Suppress("FunctionNaming", "DEPRECATION")
 
 package com.neochat.app.ui.settings
 
@@ -43,7 +43,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -84,7 +84,7 @@ public fun SettingsScreen(
     val failure by controller.failure.collectAsState()
     val exported by controller.exported.collectAsState()
     val colors = LocalNeoColors.current
-    val context = LocalContext.current
+    val resources = LocalResources.current
     val snackbarHost = remember { SnackbarHostState() }
     val storageFailed = stringResource(R.string.settings_storage_failed)
     val exportFailed = stringResource(R.string.settings_export_failed)
@@ -104,7 +104,7 @@ public fun SettingsScreen(
         when (val outcome = exported) {
             is ExportOutcome.Written -> {
                 controller.consumeExport()
-                snackbarHost.showSnackbar(context.getString(R.string.settings_export_done, outcome.path))
+                snackbarHost.showSnackbar(resources.getString(R.string.settings_export_done, outcome.path))
             }
             ExportOutcome.Failed -> {
                 controller.consumeExport()
@@ -155,7 +155,7 @@ public fun SettingsScreen(
                                     baseUrl = provider.baseUrl,
                                 )
                             },
-                            onDeleteProvider = { pendingProviderDelete = it },
+                            onDeleteProvider = { pendingProviderDelete = provider },
                         )
                     }
                 }

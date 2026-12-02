@@ -45,7 +45,7 @@ internal class PrefsKeyVault(
     }
 
     override fun forget(ref: String) {
-        prefs.edit().remove(keyOf(ref)).commit()
+        prefs.edit().remove(keyOf(ref)).apply()
     }
 
     private fun keyOf(ref: String): String = "key.$ref"

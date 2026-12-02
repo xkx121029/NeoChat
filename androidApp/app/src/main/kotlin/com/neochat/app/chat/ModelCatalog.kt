@@ -67,7 +67,7 @@ public class ModelCatalog(
             val root = runCatching { Json.parse(body) }.getOrNull() ?: return emptyList()
             val data = root.field("data") as? JsonValue.Arr ?: return emptyList()
             return data.items
-                .mapNotNull { item -> item.field("id").stringOrNull()?.trim()?.takeIf { id -> id.isNotEmpty() } }
+                .mapNotNull { item -> item.field("id")?.stringOrNull()?.trim()?.takeIf { id -> id.isNotEmpty() } }
                 .distinct()
         }
 

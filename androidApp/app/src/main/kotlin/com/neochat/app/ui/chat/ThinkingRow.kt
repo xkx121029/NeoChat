@@ -81,8 +81,7 @@ private fun liveWindow(reasoning: String): String = reasoning
     .filter { line -> line.isNotBlank() }
     .toList()
     .takeLast(Metrics.thinkingWindowLines)
-    .joinToString(separator = "
-")
+    .joinToString(separator = "\n")
 
 /** ST45–ST50 的行头：图形 24 列、8 间距、标签 bodyMedium/次级色、右侧箭头。 */
 @Composable

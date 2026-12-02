@@ -1,5 +1,6 @@
 package com.neochat.app
 
+import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Context
 import android.os.Build
@@ -53,6 +54,7 @@ import kotlinx.coroutines.launch
  * 设置页与左侧栏都在这个 Activity 里就地切换：`onBackPressed` 先关抽屉、再退设置页，
  * 两者都不成立才交回系统。
  */
+@SuppressLint("GestureBackNavigation")
 public class MainActivity : Activity(), LifecycleOwner, SavedStateRegistryOwner {
 
     private val registry: LifecycleRegistry = LifecycleRegistry(this)
@@ -130,7 +132,7 @@ public class MainActivity : Activity(), LifecycleOwner, SavedStateRegistryOwner 
     }
 
     /** 返回键顺序：关抽屉 → 退设置页 → 交回系统。 */
-    @Suppress("DEPRECATION")
+    @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
     override fun onBackPressed() {
         if (ChatGraph.drawer.isOpen) {
             ChatGraph.closeDrawer()
@@ -190,7 +192,7 @@ private object ChatGraph {
     private val database: NeoChatDatabase by lazy { NeoChatDatabase.open(requireContext()) }
 
     private val catalog: ProviderCatalog by lazy {
-        RoomProviderCatalog(database = database, vault = keyVault, legacy = legacySettings)
+        RoomProviderCatalog(db = database, vault = keyVault, legacy = legacySettings)
     }
 
     val store: ProviderConfigStore by lazy { ProviderConfigStore() }
@@ -203,7 +205,7 @@ private object ChatGraph {
         SettingsController(
             catalog = catalog,
             config = store,
-            exporter = RoomConversationExporter(database = database, context = requireContext()),
+            exporter = RoomConversationExporter(db = database, context = requireContext()),
             scope = appScope,
         )
     }

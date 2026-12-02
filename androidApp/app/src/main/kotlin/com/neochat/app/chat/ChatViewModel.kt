@@ -259,7 +259,7 @@ public class ChatViewModel(
     public fun selectModel(modelId: String) {
         val id = modelId.trim()
         if (id.isEmpty()) return
-        provider.update(provider.config.copy(model = id))
+        provider.adopt(provider.config.copy(model = id))
     }
 
     public fun toggleCurrency() {
