@@ -8,6 +8,7 @@ import com.neochat.protocol.NoticeCode
 import com.neochat.protocol.ProtocolTrace
 import com.neochat.protocol.ProviderCost
 import com.neochat.protocol.StreamConfig
+import com.neochat.protocol.StreamMapper
 import com.neochat.protocol.StreamEmitter
 import com.neochat.protocol.UsageCounts
 import com.neochat.protocol.asObjOrNull
@@ -22,7 +23,13 @@ internal class OpenAiChatMapper(
     private val config: StreamConfig,
     private val emitter: StreamEmitter,
     private val trace: ProtocolTrace,
-) {
+) : StreamMapper {
+
+    /** OpenAI 系不靠 `event:` 名分派，只认 `data:` 载荷。 */
+    override fun onFrame(event: String?, data: String) {
+        if (event != null && event.isNotEmpty() && event != "message") trace.count("openai_event_name_ignored")
+        onPayload(data)
+    }
 
     private var pendingFinish: FinishReason? = null
     private var rawFinish: String? = null
@@ -49,7 +56,7 @@ internal class OpenAiChatMapper(
         root.field("usage")?.asObjOrNull()?.let { onUsage(it) }
     }
 
-    fun onEndOfStream() {
+    override fun onEndOfStream() {
         if (emitter.isTerminated()) return
         if (sawFinishReason) {
             trace.count("done_on_eof")

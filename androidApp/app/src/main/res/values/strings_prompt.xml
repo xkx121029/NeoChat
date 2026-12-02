@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    M5-AND-002 提示词库面板的文案。单独成文件：res/values/strings.xml 当前归 NEOC-23 独占，
+    本线程只新增自己的资源，不碰共享文件。键名前缀统一 prompt_。
+-->
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="prompt_library_title">提示词库</string>
+    <string name="prompt_library_count">%1$d 条</string>
+    <string name="prompt_library_search" tools:ignore="UnusedResources">搜索标题或分类</string>
+    <string name="prompt_library_close" tools:ignore="UnusedResources">关闭提示词库</string>
+    <string name="prompt_library_settings" tools:ignore="UnusedResources">提示词设置</string>
+    <string name="prompt_library_empty">没有匹配的提示词</string>
+    <string name="prompt_library_empty_hint">换个关键词，或点“全部”清掉分类筛选。</string>
+    <string name="prompt_category_all" tools:ignore="UnusedResources">全部</string>
+    <string name="prompt_new" tools:ignore="UnusedResources">新建提示词</string>
+    <string name="prompt_new_category" tools:ignore="UnusedResources">分类</string>
+    <string name="prompt_user_tag" tools:ignore="UnusedResources">自建</string>
+    <string name="prompt_save" tools:ignore="UnusedResources">保存</string>
+    <string name="prompt_cancel" tools:ignore="UnusedResources">取消</string>
+    <string name="prompt_delete" tools:ignore="UnusedResources">删除提示词</string>
+    <string name="prompt_settings_title" tools:ignore="UnusedResources">提示词设置</string>
+    <string name="prompt_settings_auto" tools:ignore="UnusedResources">新会话首条请求注入系统提示</string>
+    <string name="prompt_settings_auto_hint" tools:ignore="UnusedResources">关闭后首条请求不带 system 消息；已开始会话的后续请求不受影响。</string>
+    <string name="prompt_unresolved" tools:ignore="UnusedResources">未提供的变量保持原样：%1$s</string>
+</resources>

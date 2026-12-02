@@ -4,6 +4,7 @@ package com.neochat.app.render
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,32 +17,45 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import com.neochat.app.R
 import com.neochat.app.ui.theme.LocalNeoColors
+import com.neochat.app.ui.theme.Radii
 import com.neochat.app.ui.theme.RenderTokens
 import com.neochat.app.ui.theme.Space
 import com.neochat.app.ui.theme.Stroke
 import com.neochat.app.ui.theme.TypeScale
 import com.neochat.app.ui.theme.neoStyle
 
-/** 代码井（§2 `code` / `math` / `html` / `unknown`）：等宽 + 横向滚动，井头标注语言或降级说明。 */
+/**
+ * 代码井（§2 `code` / `math` / `html` / `unknown`）：等宽 + 横向滚动。
+ * 井头（M14）左边是语言标识或降级说明，右边是复制键（没有语言标识的块也有井头，否则无从复制）。
+ */
 @Composable
 internal fun CodeWellView(lang: String?, body: String, gap: Dp, cursor: Boolean) {
     val code = LocalNeoCodeColors.current
+    val copy = LocalCodeCopy.current
     val visible = remember(body) { visibleCode(body) }
+    val onCopy: (() -> Unit)? = copy?.let { handler -> { handler(body) } }
     Column(Modifier.fillMaxWidth().padding(top = gap)) {
         Surface(
             modifier = Modifier.fillMaxWidth(),
@@ -50,20 +64,7 @@ internal fun CodeWellView(lang: String?, body: String, gap: Dp, cursor: Boolean)
             border = BorderStroke(Stroke.hairline, code.wellBorder),
         ) {
             Column {
-                if (!lang.isNullOrBlank()) {
-                    Surface(color = code.wellHeader, modifier = Modifier.fillMaxWidth()) {
-                        Text(
-                            text = lang,
-                            style = neoStyle(TypeScale.monoSmall).copy(color = code.lineNumber),
-                            modifier = Modifier.padding(
-                                start = RenderTokens.codeWellPaddingStart,
-                                end = RenderTokens.codeWellPaddingEnd,
-                                top = Space.xs,
-                                bottom = Space.xs,
-                            ),
-                        )
-                    }
-                }
+                CodeHeader(label = lang?.takeIf { it.isNotBlank() } ?: RenderLabels.CODE, onCopy = onCopy)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -89,6 +90,49 @@ internal fun CodeWellView(lang: String?, body: String, gap: Dp, cursor: Boolean)
                         Spacer(Modifier.width(Space.xs))
                         StreamCursor()
                     }
+                }
+            }
+        }
+    }
+}
+
+/** 井头：M14 底、`monoSmall` 语言标识（M17 灰阶）、右侧复制键（Y28 的 36×36 / 图标 20）。 */
+@Composable
+private fun CodeHeader(label: String, onCopy: (() -> Unit)?) {
+    val code = LocalNeoCodeColors.current
+    Surface(color = code.wellHeader, modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(
+                    start = RenderTokens.codeWellPaddingStart,
+                    end = RenderTokens.codeWellPaddingEnd,
+                    top = Space.xs,
+                    bottom = Space.xs,
+                ),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = label,
+                style = neoStyle(TypeScale.monoSmall).copy(color = code.lineNumber),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            if (onCopy != null) {
+                Box(
+                    modifier = Modifier
+                        .size(RenderTokens.codeHeaderKey)
+                        .clip(RoundedCornerShape(Radii.md))
+                        .clickable(onClick = onCopy),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_copy),
+                        contentDescription = RenderLabels.COPY_CODE,
+                        modifier = Modifier.size(RenderTokens.codeHeaderIcon),
+                        tint = code.lineNumber,
+                    )
                 }
             }
         }

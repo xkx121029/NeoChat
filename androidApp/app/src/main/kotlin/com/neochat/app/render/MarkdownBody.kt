@@ -19,9 +19,11 @@ import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ProvidableCompositionLocal
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -37,6 +39,12 @@ import com.neochat.app.ui.theme.Space
 import com.neochat.app.ui.theme.TypeScale
 import com.neochat.app.ui.theme.TypeToken
 import com.neochat.app.ui.theme.neoStyle
+
+/**
+ * 代码井头的复制动作。界面层注入；没有注入时井头只显示语言标识，不显示复制键。
+ * 这里用 CompositionLocal 而不是层层透传，是因为代码井会出现在列表/引用/脚注的递归里。
+ */
+public val LocalCodeCopy: ProvidableCompositionLocal<((String) -> Unit)?> = staticCompositionLocalOf { null }
 
 /**
  * 助手正文的 Markdown 渲染入口（spec/render-model.md §4）：

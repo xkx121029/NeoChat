@@ -5,9 +5,21 @@ import com.neochat.app.data.ConversationSummary
 import com.neochat.app.data.StoredRole
 import com.neochat.app.data.StoredStatus
 import com.neochat.app.data.TurnRefs
+import com.neochat.app.data.UsageRecordDraft
+import com.neochat.app.prompt.NoPromptCatalog
+import com.neochat.app.prompt.PromptCatalog
+import com.neochat.app.prompt.PromptCategory
+import com.neochat.app.prompt.PromptClock
+import com.neochat.app.prompt.PromptEnvironment
+import com.neochat.app.prompt.PromptSettings
+import com.neochat.app.prompt.PromptTemplate
+import com.neochat.app.prompt.PromptVariable
+import com.neochat.app.prompt.PromptVariableValues
+import com.neochat.app.prompt.PromptVariables
 import com.neochat.protocol.FinishReason
 import com.neochat.protocol.Json
 import com.neochat.protocol.StreamEvent
+import com.neochat.protocol.UsageCounts
 import com.neochat.protocol.errors.ErrorMapper
 import com.neochat.protocol.errors.ProviderFacts
 import com.neochat.protocol.request.ChatRequest
@@ -36,6 +48,9 @@ public class ChatViewModel(
     private val provider: ProviderConfigStore,
     private val store: ChatStore,
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+    private val catalog: ModelCatalog = ModelCatalog(),
+    private val prompts: PromptCatalog = NoPromptCatalog,
+    private val environment: PromptEnvironment = PromptEnvironment(),
 ) {
 
     private val machine: ChatStateMachine = ChatStateMachine()
@@ -43,6 +58,10 @@ public class ChatViewModel(
     private val mutableConversations: MutableStateFlow<List<ConversationSummary>> =
         MutableStateFlow(emptyList())
     private val mutableArchived: MutableStateFlow<List<ConversationSummary>> = MutableStateFlow(emptyList())
+    private val mutableModels: MutableStateFlow<ModelListState> = MutableStateFlow(ModelListState())
+    private val mutableCurrency: MutableStateFlow<DisplayCurrency> = MutableStateFlow(DisplayCurrency.USD)
+    private val mutablePromptSettings: MutableStateFlow<PromptSettings> = MutableStateFlow(PromptSettings.Default)
+    private val mutableTemplates: MutableStateFlow<List<PromptTemplate>> = MutableStateFlow(emptyList())
 
     public val state: StateFlow<ChatUiState> = mutableState.asStateFlow()
 
@@ -50,6 +69,18 @@ public class ChatViewModel(
 
     /** "已归档"入口：`conversation.archived = 1` 的那些会话。 */
     public val archivedConversations: StateFlow<List<ConversationSummary>> = mutableArchived.asStateFlow()
+
+    /** 模型选择器的清单（内置回退）与加载态。 */
+    public val models: StateFlow<ModelListState> = mutableModels.asStateFlow()
+
+    /** 用量行的显示货币。 */
+    public val currency: StateFlow<DisplayCurrency> = mutableCurrency.asStateFlow()
+
+    /** 新会话首条请求的注入开关与默认提示词（设置面板读写）。 */
+    public val promptSettings: StateFlow<PromptSettings> = mutablePromptSettings.asStateFlow()
+
+    /** 内置 + 用户自建的提示词，"/" 面板的数据源。 */
+    public val promptTemplates: StateFlow<List<PromptTemplate>> = mutableTemplates.asStateFlow()
 
     private var activeRun: ChatRun? = null
     private var activeTurn: TurnRefs? = null
@@ -60,6 +91,8 @@ public class ChatViewModel(
     init {
         scope.launch { store.conversations().collect { mutableConversations.value = it } }
         scope.launch { store.archivedConversations().collect { mutableArchived.value = it } }
+        scope.launch { runCatching { prompts.settings() }.getOrNull()?.let { mutablePromptSettings.value = it } }
+        scope.launch { runCatching { prompts.prompts().collect { mutableTemplates.value = it } } }
         scope.launch { restoreLast() }
     }
 
@@ -72,7 +105,7 @@ public class ChatViewModel(
     }
 
     public fun submit() {
-        val submission = machine.submit() ?: return
+        val submission = machine.submit(provider.config.model) ?: return
         publish(machine.state)
         val messages = machine.state.messages
         val assistantLocalId = messages.last().id
@@ -90,7 +123,7 @@ public class ChatViewModel(
     }
 
     public fun retry() {
-        val submission = machine.retry() ?: return
+        val submission = machine.retry(provider.config.model) ?: return
         publish(machine.state)
         val messages = machine.state.messages
         val assistantLocalId = messages.last().id
@@ -117,7 +150,7 @@ public class ChatViewModel(
      * 回复回答的用户消息，因此旧回复不会被覆盖。
      */
     public fun regenerate(messageId: Long) {
-        val submission = machine.regenerate(messageId) ?: return
+        val submission = machine.regenerate(messageId, provider.config.model) ?: return
         publish(machine.state)
         val messages = machine.state.messages
         val assistantLocalId = messages.last().id
@@ -199,14 +232,78 @@ public class ChatViewModel(
         }
     }
 
+    /** 设置页"清空会话"：库里全部软删，界面回到空白会话。 */
+    public fun clearAllConversations() {
+        scope.launch {
+            runCatching { store.clearAllConversations() }
+            detach()
+            conversationId = null
+            databaseIds.clear()
+            publish(machine.reset())
+        }
+    }
+
     public fun dismissError(messageId: Long) {
         publish(machine.dismissError(messageId))
+    }
+
+    /** 打开模型选择器时拉一次 `GET /models`；失败回退内置清单，不阻塞界面。 */
+    public fun refreshModels() {
+        mutableModels.value = mutableModels.value.copy(loading = true, failed = false)
+        val baseUrl = provider.config.baseUrl
+        val apiKey = provider.config.apiKey
+        scope.launch { mutableModels.value = catalog.load(baseUrl, apiKey) }
+    }
+
+    /** 切换模型只改配置：下一次 [submit] 用它，已有回复的模型与单价不变。 */
+    public fun selectModel(modelId: String) {
+        val id = modelId.trim()
+        if (id.isEmpty()) return
+        provider.update(provider.config.copy(model = id))
+    }
+
+    public fun toggleCurrency() {
+        mutableCurrency.value = when (mutableCurrency.value) {
+            DisplayCurrency.USD -> DisplayCurrency.CNY
+            DisplayCurrency.CNY -> DisplayCurrency.USD
+        }
     }
 
     public fun close() {
         detach()
         engine.close()
         scope.cancel()
+    }
+
+    /**
+     * 面板选中一条提示词：整段替换草稿并就地解析变量，`{{user_input}}` 处留给光标。
+     * 返回没解析掉的变量，界面据此提示"哪些占位符原样留下了"。
+     */
+    public fun applyPrompt(template: PromptTemplate): List<PromptVariable> {
+        val resolution = PromptVariables.resolve(template.body, variableValues(userInput = null))
+        publish(machine.insertPrompt(resolution.text, resolution.caret))
+        return resolution.unresolved
+    }
+
+    /** 输入 "/" 弹出面板后把那个斜杠清掉：面板不占草稿，取消时输入框是干净的。 */
+    public fun clearDraft() {
+        publish(machine.updateDraft(""))
+    }
+
+    /** 设置面板保存：先落内存（下一次发送立即生效），再写 `app_setting`。 */
+    public fun updatePromptSettings(settings: PromptSettings) {
+        mutablePromptSettings.value = settings
+        scope.launch { runCatching { prompts.saveSettings(settings) } }
+    }
+
+    /** 新建用户提示词：写 Room 的 `prompt_template` 表，列表由数据层的 Flow 自动刷新。 */
+    public fun createPrompt(title: String, category: PromptCategory, body: String) {
+        if (title.isBlank() || body.isBlank()) return
+        scope.launch { runCatching { prompts.saveUserPrompt(title.trim(), category, body) } }
+    }
+
+    public fun deletePrompt(id: String) {
+        scope.launch { runCatching { prompts.deleteUserPrompt(id) } }
     }
 
     private suspend fun restoreLast() {
@@ -227,6 +324,8 @@ public class ChatViewModel(
                         text = message.text,
                         reasoning = message.reasoning,
                         interrupted = message.status != StoredStatus.COMPLETE,
+                        usage = message.usage,
+                        model = message.model,
                     )
                 },
             ),
@@ -295,8 +394,7 @@ public class ChatViewModel(
             is StreamEvent.Usage -> store.recordUsage(
                 conversationId = turn.conversationId,
                 messageId = turn.assistantMessageId,
-                model = provider.config.model,
-                counts = event.counts,
+                draft = usageDraft(provider.config.model, event.counts),
             )
             is StreamEvent.Done -> {
                 val aborted = event.finishReason == FinishReason.ABORTED_USER
@@ -307,14 +405,48 @@ public class ChatViewModel(
         }
     }
 
+    /** 金额与单价快照在这里算：数据层只落盘，单价表只属于 chat 层。 */
+    private fun usageDraft(model: String?, counts: UsageCounts): UsageRecordDraft {
+        val price = ModelPrices.of(model)
+        return UsageRecordDraft(
+            modelId = model,
+            counts = counts,
+            costEstimate = price?.let { ModelPrices.estimate(it, counts) },
+            priceSnapshotJson = price?.let(ModelPrices::snapshotJson),
+        )
+    }
+
     private fun buildRequest(submission: ChatSubmission): ChatRequest = ChatRequest(
         model = provider.config.model,
+        system = firstTurnSystemPrompt(submission),
         messages = submission.history.map { turn ->
             RequestMessage(
                 role = if (turn.role == MessageRole.USER) ChatRole.USER else ChatRole.ASSISTANT,
                 parts = listOf(MessagePart.Text(turn.text)),
             )
         },
+    )
+
+    /**
+     * 新会话首条请求带系统提示：`history` 里只有一条用户消息就是开场（重试/重新生成同一条时同样成立，
+     * 与第一次发出的请求保持一致）。开关关掉或默认提示词为空时返回 null，请求里就没有 system。
+     */
+    private fun firstTurnSystemPrompt(submission: ChatSubmission): String? {
+        if (submission.history.count { it.role == MessageRole.USER } > 1) return null
+        val settings = mutablePromptSettings.value
+        if (!settings.autoApply) return null
+        val body = settings.defaultBody.trim()
+        if (body.isEmpty()) return null
+        return PromptVariables.resolve(body, variableValues(userInput = null)).text.ifBlank { null }
+    }
+
+    private fun variableValues(userInput: String?): PromptVariableValues = PromptClock.values(
+        now = environment.now(),
+        zone = environment.zone(),
+        locale = environment.locale(),
+        model = provider.config.model,
+        clipboard = runCatching { environment.clipboard.text() }.getOrNull(),
+        userInput = userInput,
     )
 
     private fun facts(): ProviderFacts = ProviderFacts(

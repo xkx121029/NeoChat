@@ -23,22 +23,29 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.clickable
 import com.neochat.app.R
 import com.neochat.app.chat.ChatPhase
+import com.neochat.app.chat.ProviderEntry
 import com.neochat.app.ui.theme.LocalNeoColors
 import com.neochat.app.ui.theme.Metrics
 import com.neochat.app.ui.theme.Motion
@@ -50,14 +57,17 @@ import com.neochat.app.ui.theme.TypeScale
 
 /**
  * 顶部栏（§2.3 Y50–Y58）：56 高、12 水平内边距、标题胶囊 44 高（会话名 15/1.3、状态 11/1.25）、
- * 状态点 6 + 5 间距，右侧是模型胶囊（Y59–Y62，点开即 Provider 配置）。
+ * 状态点 6 + 5 间距，右侧是模型胶囊（Y59–Y62）：点开列出全部 provider 下的模型，选中即切换。
  */
 @Composable
 public fun ChatTopBar(
     phase: ChatPhase,
     modelName: String,
+    providers: List<ProviderEntry>,
+    activeModelId: String?,
     onOpenList: () -> Unit,
-    onOpenProvider: () -> Unit,
+    onSelectModel: (String) -> Unit,
+    onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalNeoColors.current
@@ -87,11 +97,33 @@ public fun ChatTopBar(
                 PhaseStatus(phase = phase)
             }
         }
+        ModelSwitcher(
+            modelName = modelName,
+            providers = providers,
+            activeModelId = activeModelId,
+            onSelectModel = onSelectModel,
+            onOpenSettings = onOpenSettings,
+        )
+    }
+}
+
+/** 模型胶囊 + 弹层：按 provider 分组列出模型，当前项打勾；没有模型时给"去设置"的入口。 */
+@Composable
+private fun ModelSwitcher(
+    modelName: String,
+    providers: List<ProviderEntry>,
+    activeModelId: String?,
+    onSelectModel: (String) -> Unit,
+    onOpenSettings: () -> Unit,
+) {
+    val colors = LocalNeoColors.current
+    var open by remember { mutableStateOf(false) }
+    Box {
         ChromePill(shape = RoundedCornerShape(Radii.xl)) {
             Row(
                 modifier = Modifier
                     .heightIn(min = Metrics.modelChipMinHeight)
-                    .clickable(onClick = onOpenProvider)
+                    .clickable { open = true }
                     .padding(start = Metrics.modelChipPaddingStart, end = Metrics.modelChipPaddingEnd),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(Metrics.modelChipSuffixGap),
@@ -109,6 +141,72 @@ public fun ChatTopBar(
                     tint = colors.inkMuted,
                 )
             }
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            if (providers.none { it.models.isNotEmpty() }) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.models_empty)) },
+                    onClick = {
+                        open = false
+                        onOpenSettings()
+                    },
+                )
+            }
+            providers.filter { it.models.isNotEmpty() }.forEach { provider ->
+                Text(
+                    text = provider.name,
+                    style = neoStyle(TypeScale.labelMedium).copy(color = colors.inkFaint),
+                    modifier = Modifier.padding(
+                        start = Metrics.modelChipPaddingStart,
+                        end = Metrics.modelChipPaddingEnd,
+                        top = Space.sm,
+                        bottom = Space.xxs,
+                    ),
+                )
+                provider.models.forEach { model ->
+                    DropdownMenuItem(
+                        text = {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(Space.sm),
+                            ) {
+                                Text(
+                                    text = model.displayName,
+                                    style = neoStyle(TypeScale.titleMedium).copy(color = colors.ink),
+                                    modifier = Modifier.weight(1f),
+                                )
+                                if (model.id == activeModelId) {
+                                    Icon(
+                                        painter = painterResource(R.drawable.ic_check),
+                                        contentDescription = stringResource(R.string.settings_model_active),
+                                        modifier = Modifier.size(Metrics.modelChipChevron),
+                                        tint = colors.accent,
+                                    )
+                                }
+                            }
+                        },
+                        onClick = {
+                            open = false
+                            onSelectModel(model.id)
+                        },
+                    )
+                }
+            }
+            if (providers.any { it.models.isNotEmpty() }) {
+                HorizontalDivider(color = colors.rule, thickness = Stroke.hairline)
+            }
+            DropdownMenuItem(
+                text = {
+                    Text(
+                        text = stringResource(R.string.models_manage),
+                        style = neoStyle(TypeScale.labelLarge).copy(color = colors.accent),
+                    )
+                },
+                onClick = {
+                    open = false
+                    onOpenSettings()
+                },
+            )
         }
     }
 }
@@ -145,7 +243,7 @@ private fun PhaseStatus(phase: ChatPhase) {
 
 /** ST12 状态圆点：busy 时透明度 1 ↔ 0.35，周期 1200ms。 */
 @Composable
-private fun StatusDot(color: androidx.compose.ui.graphics.Color, breathing: Boolean) {
+private fun StatusDot(color: Color, breathing: Boolean) {
     val alpha = if (breathing) {
         val transition = rememberInfiniteTransition(label = "status-dot")
         val animated by transition.animateFloat(

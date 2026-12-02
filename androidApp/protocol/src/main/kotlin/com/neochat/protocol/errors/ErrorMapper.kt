@@ -172,7 +172,7 @@ public object ErrorMapper {
         }
     }
 
-    private fun build(
+    internal fun build(
         code: ErrorCode,
         facts: ProviderFacts,
         httpStatus: Int? = null,

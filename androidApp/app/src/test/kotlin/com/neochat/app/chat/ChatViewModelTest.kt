@@ -5,6 +5,7 @@ import com.neochat.app.data.StoredRole
 import com.neochat.app.data.StoredStatus
 import com.neochat.protocol.FinishReason
 import com.neochat.protocol.StreamEvent
+import com.neochat.protocol.UsageCounts
 import com.neochat.protocol.request.ChatRequest
 import com.neochat.protocol.request.ChatRole
 import com.neochat.protocol.request.MessagePart
@@ -164,6 +165,23 @@ class ChatViewModelTest {
         vm.stop()
 
         assertEquals(listOf(StoredStatus.ABORTED), store.finished)
+    }
+
+    @Test
+    fun `用量事件落盘，金额按单价表估算并记下当轮模型`() {
+        val engine = FakeEngine()
+        val vm = viewModel(engine)
+        vm.startSession()
+        vm.updateDraft("你好")
+        vm.submit()
+
+        engine.emit(0, StreamEvent.Usage(0, UsageCounts(input = 1_000, output = 500)))
+
+        val message = vm.state.value.messages.last()
+        assertEquals("deepseek-chat", message.model)
+        assertEquals(1_000L, message.usage?.input)
+        assertEquals(1_000L, store.lastUsage?.input)
+        assertEquals(0.00027 + 0.00055, store.lastCostEstimate!!, 1e-12)
     }
 
     @Test

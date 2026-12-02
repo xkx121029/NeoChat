@@ -15,6 +15,8 @@ public class ChatStateMachine {
 
     private var nextId: Long = 0
 
+    private var caretSeq: Long = 0
+
     /** 空态点"开始新对话"后进入会话（此时还没有消息）。 */
     public fun startSession(): ChatUiState {
         state = state.copy(sessionStarted = true)
@@ -38,6 +40,8 @@ public class ChatStateMachine {
                     text = restored.text,
                     reasoning = restored.reasoning,
                     interrupted = restored.interrupted,
+                    usage = restored.usage,
+                    model = restored.model,
                 )
             },
         )
@@ -45,12 +49,25 @@ public class ChatStateMachine {
     }
 
     public fun updateDraft(draft: String): ChatUiState {
-        state = state.copy(draft = draft)
+        state = state.copy(draft = draft, caret = null)
         return state
     }
 
-    /** 提交输入框内容；空白或有请求在飞时返回 null，界面据此不发请求。 */
-    public fun submit(): ChatSubmission? {
+    /**
+     * 选中一条提示词：整段替换草稿；`caret` 非空时发一个光标请求，输入框把光标移到那里并聚焦。
+     * 光标序号只增不减，因此"再插一次同一条"也会重新落位。
+     */
+    public fun insertPrompt(text: String, caret: Int?): ChatUiState {
+        caretSeq += 1
+        state = state.copy(
+            draft = text,
+            caret = caret?.let { DraftCaret(seq = caretSeq, index = it) },
+        )
+        return state
+    }
+
+    /** 提交输入框内容；空白或有请求在飞时返回 null，界面据此不发请求。`model` 记进这一轮。 */
+    public fun submit(model: String? = null): ChatSubmission? {
         val text = state.draft.trim()
         if (text.isEmpty() || state.isBusy) return null
         val history = state.messages.mapNotNull { it.asTurn() } + ChatTurn(MessageRole.USER, text)
@@ -58,7 +75,7 @@ public class ChatStateMachine {
             sessionStarted = true,
             draft = "",
             phase = ChatPhase.CONNECTING,
-            messages = state.messages + userMessage(text) + assistantMessage(),
+            messages = state.messages + userMessage(text) + assistantMessage(model),
         )
         return ChatSubmission(text = text, history = history)
     }
@@ -86,11 +103,11 @@ public class ChatStateMachine {
     }
 
     /** 重试用同一份历史快照再发一次：丢掉末尾失败的助手消息，从最后一个用户消息重开。 */
-    public fun retry(): ChatSubmission? {
+    public fun retry(model: String? = null): ChatSubmission? {
         if (state.isBusy) return null
         val lastUser = state.messages.lastOrNull { it.role == MessageRole.USER } ?: return null
         val kept = state.messages.dropLastWhile { it.role == MessageRole.ASSISTANT }
-        state = state.copy(phase = ChatPhase.CONNECTING, messages = kept + assistantMessage())
+        state = state.copy(phase = ChatPhase.CONNECTING, messages = kept + assistantMessage(model))
         return ChatSubmission(text = lastUser.text, history = kept.mapNotNull { it.asTurn() })
     }
 
@@ -101,13 +118,13 @@ public class ChatStateMachine {
      * 兄弟——落盘时 `beginRetry(parentId)` 给同一个 `parent_id`，所以是同一层的兄弟分支，
      * 旧回复留在库里可回退。
      */
-    public fun regenerate(messageId: Long): ChatSubmission? {
+    public fun regenerate(messageId: Long, model: String? = null): ChatSubmission? {
         if (state.isBusy) return null
         val index = state.messages.indexOfFirst { it.id == messageId && it.role == MessageRole.ASSISTANT }
         if (index <= 0) return null
         val kept = state.messages.take(index)
         val lastUser = kept.lastOrNull { it.role == MessageRole.USER } ?: return null
-        state = state.copy(phase = ChatPhase.CONNECTING, messages = kept + assistantMessage())
+        state = state.copy(phase = ChatPhase.CONNECTING, messages = kept + assistantMessage(model))
         return ChatSubmission(text = lastUser.text, history = kept.mapNotNull { it.asTurn() })
     }
 
@@ -161,7 +178,8 @@ public class ChatStateMachine {
 
     private fun userMessage(text: String): ChatMessageUi = ChatMessageUi(nextId++, MessageRole.USER, text = text)
 
-    private fun assistantMessage(): ChatMessageUi = ChatMessageUi(nextId++, MessageRole.ASSISTANT, streaming = true)
+    private fun assistantMessage(model: String? = null): ChatMessageUi =
+        ChatMessageUi(nextId++, MessageRole.ASSISTANT, streaming = true, model = model)
 
     private fun ChatMessageUi.asTurn(): ChatTurn? = when {
         text.isBlank() -> null

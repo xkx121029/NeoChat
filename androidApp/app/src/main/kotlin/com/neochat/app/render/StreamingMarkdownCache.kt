@@ -70,6 +70,8 @@ public object RenderLabels {
     public const val UNKNOWN: String = "未识别语法"
     /** 代码块没有语言标识时的占位。 */
     public const val CODE: String = "代码"
+    /** 代码井头复制键的无障碍文案。 */
+    public const val COPY_CODE: String = "复制代码"
     /** 表格/列表之外的长度提示（§1 `truncated`）。 */
     public const val TRUNCATED: String = "内容过长，尾部未渲染"
     /** 块级图片的占位说明。 */

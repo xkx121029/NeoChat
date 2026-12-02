@@ -2,10 +2,15 @@ package com.neochat.app
 
 import android.app.Activity
 import android.content.Context
-import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
 import android.view.WindowInsetsController
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.DrawerState
+import androidx.compose.material3.DrawerValue
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.ComposeView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
@@ -16,14 +21,25 @@ import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.neochat.app.chat.ChatViewModel
-import com.neochat.app.chat.ProtocolChatEngine
+import com.neochat.app.chat.ProviderCatalog
 import com.neochat.app.chat.ProviderConfigStore
+import com.neochat.app.chat.ProtocolChatEngine
+import com.neochat.app.chat.SettingsController
+import com.neochat.app.chat.ThemeMode
 import com.neochat.app.data.KeystoreSecretSealer
 import com.neochat.app.data.NeoChatDatabase
+import com.neochat.app.data.PrefsKeyVault
 import com.neochat.app.data.RoomChatStore
+import com.neochat.app.data.RoomConversationExporter
+import com.neochat.app.data.RoomProviderCatalog
 import com.neochat.app.data.SharedPreferencesProviderSettings
-import com.neochat.app.ui.chat.ChatScreen
+import com.neochat.app.ui.AppRoot
+import com.neochat.app.ui.NavigationState
 import com.neochat.app.ui.theme.NeoChatTheme
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 /**
  * 唯一的 Activity。没有引入 `androidx.activity`：直接用 `ComposeView` 装内容，
@@ -33,6 +49,9 @@ import com.neochat.app.ui.theme.NeoChatTheme
  * 挂到窗口时两个都要从视图树里取（`ViewTreeLifecycleOwner` 建 recomposer，
  * `ViewTreeSavedStateRegistryOwner` 供 `rememberSaveable`）。这里自己持有这两个 registry
  * 并挂到内容视图上，避免为此引入 `androidx.activity`（NEOC-18 模拟器首启依次暴露这两个缺失）。
+ *
+ * 设置页与左侧栏都在这个 Activity 里就地切换：`onBackPressed` 先关抽屉、再退设置页，
+ * 两者都不成立才交回系统。
  */
 public class MainActivity : Activity(), LifecycleOwner, SavedStateRegistryOwner {
 
@@ -57,8 +76,22 @@ public class MainActivity : Activity(), LifecycleOwner, SavedStateRegistryOwner 
                 setViewTreeLifecycleOwner(this@MainActivity)
                 setViewTreeSavedStateRegistryOwner(this@MainActivity)
                 setContent {
-                    NeoChatTheme {
-                        ChatScreen(viewModel = ChatGraph.viewModel, store = ChatGraph.store)
+                    val settingsState by ChatGraph.settings.state.collectAsState()
+                    val systemDark = isSystemInDarkTheme()
+                    val dark = when (settingsState.theme) {
+                        ThemeMode.LIGHT -> false
+                        ThemeMode.DARK -> true
+                        ThemeMode.SYSTEM -> systemDark
+                    }
+                    SideEffect { applySystemBarAppearance(dark) }
+                    NeoChatTheme(dark = dark) {
+                        AppRoot(
+                            viewModel = ChatGraph.viewModel,
+                            store = ChatGraph.store,
+                            settings = ChatGraph.settings,
+                            navigation = ChatGraph.navigation,
+                            drawer = ChatGraph.drawer,
+                        )
                     }
                 }
             },
@@ -96,6 +129,17 @@ public class MainActivity : Activity(), LifecycleOwner, SavedStateRegistryOwner 
         super.onDestroy()
     }
 
+    /** 返回键顺序：关抽屉 → 退设置页 → 交回系统。 */
+    @Suppress("DEPRECATION")
+    override fun onBackPressed() {
+        if (ChatGraph.drawer.isOpen) {
+            ChatGraph.closeDrawer()
+            return
+        }
+        if (ChatGraph.navigation.back()) return
+        super.onBackPressed()
+    }
+
     /**
      * Android 15 起强制 edge-to-edge；这里显式关掉系统栏占位，改用 Compose 的 inset padding。
      * `setDecorFitsSystemWindows` 在 API 35 标记废弃但手机上仍要用它覆盖 30–34，
@@ -108,15 +152,12 @@ public class MainActivity : Activity(), LifecycleOwner, SavedStateRegistryOwner 
     private fun applyEdgeToEdge() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             window.setDecorFitsSystemWindows(false)
-            applySystemBarAppearance()
         }
     }
 
-    /** 系统栏图标跟着深浅色走：亮色页面深色图标，暗色页面浅色图标。 */
-    private fun applySystemBarAppearance() {
+    /** 系统栏图标跟着主题走：亮色页面深色图标，暗色页面浅色图标（由设置页的外观模式决定）。 */
+    private fun applySystemBarAppearance(dark: Boolean) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
-        val dark = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK ==
-            Configuration.UI_MODE_NIGHT_YES
         val mask = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
             WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
         window.insetsController?.setSystemBarsAppearance(if (dark) 0 else mask, mask)
@@ -124,27 +165,47 @@ public class MainActivity : Activity(), LifecycleOwner, SavedStateRegistryOwner 
 }
 
 /**
- * 进程级依赖图：配置、数据库与 ViewModel 都不随 Activity 重建而销毁（旋转屏幕不丢会话）。
+ * 进程级依赖图：配置目录、数据库与 ViewModel 都不随 Activity 重建而销毁（旋转屏幕不丢会话）。
  * 会话内容落在 `neochat.db`，进程结束只丢在飞的那次请求（下次启动扫成 `aborted`）。
  *
- * provider 配置在这里从磁盘读回：`SharedPreferences` 的 base_url / model 是明文，
- * 密钥是 Keystore 封装后的密文（ADR-002），读回来就自动选中，冷启动不用重填。
+ * provider / model / 密钥的事实源是数据库三张表：冷启动由 [SettingsController] 读出当前模型
+ * 灌进 [ProviderConfigStore]，密钥在 Keystore 里解封后只进内存。
  */
 private object ChatGraph {
 
     private var application: Context? = null
 
-    private val settings: SharedPreferencesProviderSettings by lazy {
+    private val appScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    /** 旧版单 provider 的落盘，只作首次迁移的来源；新写入一律走 [ProviderCatalog]。 */
+    private val legacySettings: SharedPreferencesProviderSettings by lazy {
         SharedPreferencesProviderSettings(
-            context = requireNotNull(application) { "ChatGraph.install 未调用" },
+            context = requireContext(),
             sealer = KeystoreSecretSealer(KEY_ALIAS),
         )
     }
 
-    val store: ProviderConfigStore by lazy { ProviderConfigStore(settings.load(), settings) }
+    private val keyVault: PrefsKeyVault by lazy { PrefsKeyVault(requireContext(), KeystoreSecretSealer(KEY_ALIAS)) }
 
-    private val database: NeoChatDatabase by lazy {
-        NeoChatDatabase.open(requireNotNull(application) { "ChatGraph.install 未调用" })
+    private val database: NeoChatDatabase by lazy { NeoChatDatabase.open(requireContext()) }
+
+    private val catalog: ProviderCatalog by lazy {
+        RoomProviderCatalog(database = database, vault = keyVault, legacy = legacySettings)
+    }
+
+    val store: ProviderConfigStore by lazy { ProviderConfigStore() }
+
+    val navigation: NavigationState by lazy { NavigationState() }
+
+    val drawer: DrawerState by lazy { DrawerState(DrawerValue.Closed) }
+
+    val settings: SettingsController by lazy {
+        SettingsController(
+            catalog = catalog,
+            config = store,
+            exporter = RoomConversationExporter(database = database, context = requireContext()),
+            scope = appScope,
+        )
     }
 
     val viewModel: ChatViewModel by lazy {
@@ -159,6 +220,12 @@ private object ChatGraph {
         if (application == null) application = context.applicationContext
     }
 
-    /** ADR-002 §3：`provider_key.key_ref` 指向的就是这个 Keystore 条目。 */
+    fun closeDrawer() {
+        appScope.launch { drawer.close() }
+    }
+
+    private fun requireContext(): Context = requireNotNull(application) { "ChatGraph.install 未调用" }
+
+    /** ADR-002 §3：`provider_key.key_ref` 指向的就是这个 Keystore 条目族。 */
     private const val KEY_ALIAS: String = "provider_key_default"
 }

@@ -2,7 +2,6 @@
 
 package com.neochat.app.ui.theme
 
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
@@ -134,13 +133,11 @@ private val neoShapes: Shapes = Shapes(
 )
 
 /**
- * 应用主题：跟随系统深浅色（`isSystemInDarkTheme` 读 `LocalConfiguration`，
- * 运行中切换系统主题会触发重组，不需要重启 Activity），注入 Material 主题位、
- * `LocalNeoColors` 与渲染层的 `LocalNeoCodeColors`。
+ * 应用主题：深浅色由调用方决定（设置页的亮/暗/跟随系统在 `MainActivity` 里折算成 `dark`），
+ * 注入 Material 主题位、`LocalNeoColors` 与渲染层的 `LocalNeoCodeColors`；换值即重组。
  */
 @Composable
-public fun NeoChatTheme(content: @Composable () -> Unit) {
-    val dark = isSystemInDarkTheme()
+public fun NeoChatTheme(dark: Boolean, content: @Composable () -> Unit) {
     val colors = if (dark) NeoChatDarkColors else NeoChatLightColors
     val codeColors = if (dark) NeoChatDarkCodeColors else NeoChatLightCodeColors
     CompositionLocalProvider(

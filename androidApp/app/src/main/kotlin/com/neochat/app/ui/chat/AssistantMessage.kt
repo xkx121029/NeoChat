@@ -65,6 +65,9 @@ public fun AssistantMessage(
             message.streaming -> TypingDots(modifier = Modifier.padding(top = Metrics.thinkingGap))
             else -> Unit
         }
+        message.usage?.let { usage ->
+            UsageRow(usage = usage, model = message.model)
+        }
         if (message.interrupted) {
             InterruptedMarker()
         }

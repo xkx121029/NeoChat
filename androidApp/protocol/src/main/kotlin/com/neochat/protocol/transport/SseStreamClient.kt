@@ -2,6 +2,7 @@ package com.neochat.protocol.transport
 
 import com.neochat.protocol.StreamConfig
 import com.neochat.protocol.StreamEvent
+import com.neochat.protocol.StreamProtocol
 import com.neochat.protocol.StreamSession
 import com.neochat.protocol.errors.ErrorMapper
 import com.neochat.protocol.errors.ProviderFacts
@@ -131,7 +132,7 @@ public class SseStreamClient(
         try {
             call.execute().use { response ->
                 state.response = response
-                if (!response.isSuccessful || isJsonBody(response)) {
+                if (!response.isSuccessful || (isJsonBody(response) && !allowsJsonBody(config))) {
                     val text = response.peekBody(MAX_ERROR_BODY_BYTES).string()
                     session.failWith(ErrorMapper.fromHttp(response.code, headersOf(response), text, facts))
                     return
@@ -177,6 +178,12 @@ public class SseStreamClient(
             else -> raw
         }
     }
+
+    /**
+     * Gemini 在端点拒绝 `alt=sse` 时用 JSON 数组回退（stream-events.md §4.4），
+     * 因此 `application/json` 不能一律当错误体；数组与错误对象都由 L1 自行分辨。
+     */
+    private fun allowsJsonBody(config: StreamConfig): Boolean = config.protocol == StreamProtocol.GEMINI
 
     private fun isJsonBody(response: Response): Boolean {
         val contentType = response.header("Content-Type")?.lowercase() ?: return false

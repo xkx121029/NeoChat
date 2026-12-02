@@ -1,0 +1,837 @@
+{
+  "version": 1,
+  "templates": [
+    {
+      "id": "builtin.writing.zh.01",
+      "title": "长文润色",
+      "category": "writing",
+      "locale": "zh-CN",
+      "variables": ["clipboard"],
+      "body": "请润色下面的文字：保留原意与结构，删掉口水词与重复，把超过 40 字的长句拆开。只输出修改后的全文，不要解释。\n原文：\n{{clipboard}}"
+    },
+    {
+      "id": "builtin.writing.zh.02",
+      "title": "邮件改正式",
+      "category": "writing",
+      "locale": "zh-CN",
+      "variables": ["clipboard"],
+      "body": "把下面这封邮件改成面向客户的正式版本：开门见山说明事由、时间与下一步，语气礼貌但不卑不亢，控制在 200 字内。\n原文：\n{{clipboard}}"
+    },
+    {
+      "id": "builtin.writing.zh.03",
+      "title": "标题十连",
+      "category": "writing",
+      "locale": "zh-CN",
+      "variables": ["user_input"],
+      "body": "为下面的主题写 10 个标题：前 5 个走信息型（含数字或结论），后 5 个走好奇型但不标题党，每个不超过 20 字。主题：{{user_input}}"
+    },
+    {
+      "id": "builtin.writing.zh.04",
+      "title": "段落扩写",
+      "category": "writing",
+      "locale": "zh-CN",
+      "variables": ["user_input"],
+      "body": "把下面这段扩写成三段：第一段给结论，第二段补两条证据，第三段给可执行建议。保持第一人称，不要空话。\n原文：\n{{user_input}}"
+    },
+    {
+      "id": "builtin.writing.zh.05",
+      "title": "文章大纲",
+      "category": "writing",
+      "locale": "zh-CN",
+      "variables": ["user_input"],
+      "body": "按“问题—原因—方案—行动”四段给我一份大纲，每段 3 个要点，每个要点后注明需要什么材料或数据。主题：{{user_input}}"
+    },
+    {
+      "id": "builtin.writing.zh.06",
+      "title": "口播稿改写",
+      "category": "writing",
+      "locale": "zh-CN",
+      "variables": ["clipboard"],
+      "body": "把下面的内容改成 90 秒口播稿：开头一句抓住注意力，句子短、多用动词，结尾给一个明确的行动号召。\n内容：\n{{clipboard}}"
+    },
+    {
+      "id": "builtin.writing.zh.07",
+      "title": "风格模仿",
+      "category": "writing",
+      "locale": "zh-CN",
+      "variables": ["clipboard", "user_input"],
+      "body": "先分析样例的语气、句长与用词习惯，列出 3 条风格特征；再用同样的风格改写我给的句子。\n样例：\n{{clipboard}}\n要改写的句子：{{user_input}}"
+    },
+    {
+      "id": "builtin.writing.en.01",
+      "title": "Tighten a draft",
+      "category": "writing",
+      "locale": "en",
+      "variables": ["clipboard"],
+      "body": "Rewrite the text below to say the same thing in fewer words: keep the structure, cut hedging and repetition, and split any sentence over 25 words. Output only the rewrite.\nText:\n{{clipboard}}"
+    },
+    {
+      "id": "builtin.writing.en.02",
+      "title": "Cold outreach email",
+      "category": "writing",
+      "locale": "en",
+      "variables": ["user_input"],
+      "body": "Write a 120-word cold outreach email about {{user_input}}: one specific reason for writing, one concrete benefit, one clear ask. No flattery, no buzzwords."
+    },
+    {
+      "id": "builtin.writing.en.03",
+      "title": "Headline variants",
+      "category": "writing",
+      "locale": "en",
+      "variables": ["user_input"],
+      "body": "Give me 8 headline options for this topic: 4 factual (number or claim first) and 4 curiosity-driven without clickbait. Max 12 words each. Topic: {{user_input}}"
+    },
+    {
+      "id": "builtin.writing.en.04",
+      "title": "Post outline",
+      "category": "writing",
+      "locale": "en",
+      "variables": ["user_input"],
+      "body": "Turn this topic into an outline: what the reader gets, the three strongest points with one supporting fact each, and one next step. Topic: {{user_input}}"
+    },
+    {
+      "id": "builtin.writing.en.05",
+      "title": "Match this voice",
+      "category": "writing",
+      "locale": "en",
+      "variables": ["clipboard", "user_input"],
+      "body": "Describe the voice of the sample in three bullets (tone, sentence length, vocabulary), then rewrite my sentence in that voice.\nSample:\n{{clipboard}}\nSentence: {{user_input}}"
+    },
+    {
+      "id": "builtin.writing.en.06",
+      "title": "Back-cover blurb",
+      "category": "writing",
+      "locale": "en",
+      "variables": ["user_input"],
+      "body": "Write a 60-word back-cover blurb for {{user_input}}. Lead with the conflict, avoid adjectives that do no work, end on a hook."
+    },
+    {
+      "id": "builtin.code.zh.01",
+      "title": "读懂这段代码",
+      "category": "code",
+      "locale": "zh-CN",
+      "variables": ["clipboard"],
+      "body": "逐段解释这段代码：先用一段话给总体结论，再按函数说清输入、输出与副作用，最后标出最容易出错的地方。\n代码：\n{{clipboard}}"
+    },
+    {
+      "id": "builtin.code.zh.02",
+      "title": "定位 Bug",
+      "category": "code",
+      "locale": "zh-CN",
+      "variables": ["clipboard", "user_input"],
+      "body": "这段代码的行为与预期不符。先复述你认为的预期行为，再按可能性列出 3 个根因，最后给最小修复补丁。\n代码：\n{{clipboard}}\n现象：{{user_input}}"
+    },
+    {
+      "id": "builtin.code.zh.03",
+      "title": "补单元测试",
+      "category": "code",
+      "locale": "zh-CN",
+      "variables": ["clipboard"],
+      "body": "为下面的函数写单元测试：正常路径、边界值、空输入、异常路径各至少一条；沿用项目已有的测试框架，测试名说明它锁定什么行为。\n函数：\n{{clipboard}}"
+    },
+    {
+      "id": "builtin.code.zh.04",
+      "title": "重构建议",
+      "category": "code",
+      "locale": "zh-CN",
+      "variables": ["clipboard"],
+      "body": "评审这段代码：指出重复、过长函数与隐藏耦合各一处，给出改法并说明为什么更好；不要提议更换框架。\n代码：\n{{clipboard}}"
+    },
+    {
+      "id": "builtin.code.zh.05",
+      "title": "报错定位",
+      "category": "code",
+      "locale": "zh-CN",
+      "variables": ["clipboard", "user_input"],
+      "body": "这是报错与相关代码。请给出：一句话结论、最可能的根因、验证该根因的最小实验、修复方案。\n报错：\n{{clipboard}}\n代码：\n{{user_input}}"
+    },
+    {
+      "id": "builtin.code.zh.06",
+      "title": "SQL 优化",
+      "category": "code",
+      "locale": "zh-CN",
+      "variables": ["clipboard"],
+      "body": "把这条 SQL 改得更快：给出改写后的语句、应该用到的索引、预期收益与风险；信息不够就先列出你需要的表结构与数据量。\nSQL：\n{{clipboard}}"
+    },
+    {
+      "id": "builtin.code.en.01",
+      "title": "Explain this code",
+      "category": "code",
+      "locale": "en",
+      "variables": ["clipboard"],
+      "body": "Explain this code in three passes: one paragraph on what it does, a bullet list of inputs, outputs and side effects, then the three most fragile lines and why.\nCode:\n{{clipboard}}"
+    },
+    {
+      "id": "builtin.code.en.02",
+      "title": "Find the bug",
+      "category": "code",
+      "locale": "en",
+      "variables": ["clipboard", "user_input"],
+      "body": "This code does not behave as intended. Restate the expected behavior, rank the three most likely root causes, then give the smallest patch that fixes the top one.\nCode:\n{{clipboard}}\nSymptom: {{user_input}}"
+    },
+    {
+      "id": "builtin.code.en.03",
+      "title": "Write unit tests",
+      "category": "code",
+      "locale": "en",
+      "variables": ["clipboard"],
+      "body": "Write unit tests for the function below: happy path, boundary values, empty input, and one error path. Use the project's existing framework and name each test for the behavior it pins.\nFunction:\n{{clipboard}}"
+    },
+    {
+      "id": "builtin.code.en.04",
+      "title": "Review this diff",
+      "category": "code",
+      "locale": "en",
+      "variables": ["clipboard"],
+      "body": "Review this diff as a senior engineer: correctness bugs first, then naming and duplication, then tests that should exist. For each finding give the line and why it matters.\nDiff:\n{{clipboard}}"
+    },
+    {
+      "id": "builtin.code.en.05",
+      "title": "Explain a regex",
+      "category": "code",
+      "locale": "en",
+      "variables": ["user_input"],
+      "body": "Explain this regular expression token by token, give two strings it matches and two it does not, and offer one simpler alternative if it exists.\nPattern: {{user_input}}"
+    },
+    {
+      "id": "builtin.code.en.06",
+      "title": "Write the commit message",
+      "category": "code",
+      "locale": "en",
+      "variables": ["clipboard"],
+      "body": "Write a commit message for this diff: subject under 72 characters in imperative mood, then at most four bullets on what changed and why.\nDiff:\n{{clipboard}}"
+    },
+    {
+      "id": "builtin.code.en.07",
+      "title": "Stepwise refactor plan",
+      "category": "code",
+      "locale": "en",
+      "variables": ["clipboard"],
+      "body": "Propose a refactor of this module that keeps every step shippable: name the seams, the tests to add before each move, and the order. Justify any public API change.\nCode:\n{{clipboard}}"
+    },
+    {
+      "id": "builtin.translation.zh.01",
+      "title": "中译英（技术）",
+      "category": "translation",
+      "locale": "zh-CN",
+      "variables": ["clipboard"],
+      "body": "把下面的中文译成英文：术语用业界通行写法，优先主动语态，不逐字直译，不添加原文没有的信息。只输出译文。\n原文：\n{{clipboard}}"
+    },
+    {
+      "id": "builtin.translation.zh.02",
+      "title": "英译中（自然）",
+      "category": "translation",
+      "locale": "zh-CN",
+      "variables": ["clipboard"],
+      "body": "把下面的英文译成简体中文：符合中文表达习惯，长句拆开，数字与专有名词保持原样，代码与链接不翻译。\n原文：\n{{clipboard}}"
+    },
+    {
+      "id": "builtin.translation.zh.03",
+      "title": "双语对照",
+      "category": "translation",
+      "locale": "zh-CN",
+      "variables": ["clipboard"],
+      "body": "逐句给出原文与译文，一行原文一行译文，段落之间空一行；术语第一次出现时在括号里附原文。\n原文：\n{{clipboard}}"
+    },
+    {
+      "id": "builtin.translation.zh.04",
+      "title": "抽取术语表",
+      "category": "translation",
+      "locale": "zh-CN",
+      "variables": ["clipboard"],
+      "body": "从下面的文本里抽出 10 个术语，给出建议译法、词性与一句话解释；全文必须统一使用同一译法。\n文本：\n{{clipboard}}"
+    },
+    {
+      "id": "builtin.translation.zh.05",
+      "title": "本地化改写",
+      "category": "translation",
+      "locale": "zh-CN",
+      "variables": ["clipboard", "locale"],
+      "body": "把这段文案本地化到 {{locale}}：保留信息与语气，替换文化特定的比喻与单位，长度尽量接近原文。\n原文：\n{{clipboard}}"
+    },
+    {
+      "id": "builtin.translation.zh.06",
+      "title": "发言整理",
+      "category": "translation",
+      "locale": "zh-CN",
+      "variables": ["user_input"],
+      "body": "把下面的发言整理成可直接念的要点：保留顺序与数字，删掉口头禅，每句不超过 20 字。\n原文：\n{{user_input}}"
+    },
+    {
+      "id": "builtin.translation.zh.07",
+      "title": "译文审校",
+      "category": "translation",
+      "locale": "zh-CN",
+      "variables": ["clipboard", "user_input"],
+      "body": "对照原文审校这段译文：逐条指出误译、漏译与生硬表达，给出修改建议和理由；先给总体评价。\n原文：\n{{user_input}}\n译文：\n{{clipboard}}"
+    },
+    {
+      "id": "builtin.translation.en.01",
+      "title": "Technical translation",
+      "category": "translation",
+      "locale": "en",
+      "variables": ["clipboard", "locale"],
+      "body": "Translate the text into {{locale}} for a technical audience: keep industry-standard terms, prefer active voice, do not translate code or URLs, add nothing new.\nText:\n{{clipboard}}"
+    },
+    {
+      "id": "builtin.translation.en.02",
+      "title": "Native-sounding rewrite",
+      "category": "translation",
+      "locale": "en",
+      "variables": ["clipboard", "locale"],
+      "body": "Translate into {{locale}} the way a native writer would: split long sentences, keep numbers and names as-is, and avoid calques.\nText:\n{{clipboard}}"
+    },
+    {
+      "id": "builtin.translation.en.03",
+      "title": "Build a glossary",
+      "category": "translation",
+      "locale": "en",
+      "variables": ["clipboard"],
+      "body": "Extract 10 terms from the text with a suggested translation, part of speech, and a one-line definition. Use the same translation every time.\nText:\n{{clipboard}}"
+    },
+    {
+      "id": "builtin.translation.en.04",
+      "title": "Bilingual table",
+      "category": "translation",
+      "locale": "en",
+      "variables": ["clipboard"],
+      "body": "Produce a two-column table, source sentence and translation, one row per sentence. Flag any row where you had to reorder the meaning.\nText:\n{{clipboard}}"
+    },
+    {
+      "id": "builtin.translation.en.05",
+      "title": "Proofread a translation",
+      "category": "translation",
+      "locale": "en",
+      "variables": ["clipboard", "user_input"],
+      "body": "Review this translation against the source: list mistranslations, omissions, and unnatural phrasing with a suggested fix and a one-line reason.\nSource:\n{{user_input}}\nTranslation:\n{{clipboard}}"
+    },
+    {
+      "id": "builtin.translation.en.06",
+      "title": "Subtitle pass",
+      "category": "translation",
+      "locale": "en",
+      "variables": ["clipboard"],
+      "body": "Condense this transcript into subtitle lines of at most 42 characters, keeping timing order and speaker turns; drop filler words.\nTranscript:\n{{clipboard}}"
+    },
+    {
+      "id": "builtin.analysis.zh.01",
+      "title": "材料摘要",
+      "category": "analysis",
+      "locale": "zh-CN",
+      "variables": ["clipboard"],
+      "body": "把下面的材料压成三部分：一句话结论、5 条带数字的关键事实、2 个仍未回答的问题。不要引入材料以外的信息。\n材料：\n{{clipboard}}"
+    },
+    {
+      "id": "builtin.analysis.zh.02",
+      "title": "利弊分析",
+      "category": "analysis",
+      "locale": "zh-CN",
+      "variables": ["user_input"],
+      "body": "就下面的决策做利弊分析：一边列收益、一边列代价，各 4 条并按影响排序，最后给建议以及这个建议成立的条件。\n决策：{{user_input}}"
+    },
+    {
+      "id": "builtin.analysis.zh.03",
+      "title": "数据解读",
+      "category": "analysis",
+      "locale": "zh-CN",
+      "variables": ["clipboard"],
+      "body": "解读这组数据：先描述趋势，再给两条互相竞争的解释，最后说明还需要哪些数据才能区分它们。\n数据：\n{{clipboard}}"
+    },
+    {
+      "id": "builtin.analysis.zh.04",
+      "title": "论据检查",
+      "category": "analysis",
+      "locale": "zh-CN",
+      "variables": ["clipboard"],
+      "body": "检查下面这段论证：指出结论、隐含前提与证据，标出至少一处证据不足或偷换概念的地方，并给补强方向。\n论证：\n{{clipboard}}"
+    },
+    {
+      "id": "builtin.analysis.zh.05",
+      "title": "竞品对比",
+      "category": "analysis",
+      "locale": "zh-CN",
+      "variables": ["user_input"],
+      "body": "把 {{user_input}} 与它的两个主要替代品做成对比表：价格、核心能力、适用场景、明显短板四列，最后用一句话说谁该选谁。"
+    },
+    {
+      "id": "builtin.analysis.zh.06",
+      "title": "模型能力自检",
+      "category": "analysis",
+      "locale": "zh-CN",
+      "variables": ["model"],
+      "body": "以 {{model}} 的身份说明：你在哪类任务上表现最好、哪类任务容易出错，并给出 3 条能稳定提高输出质量的提示写法。"
+    },
+    {
+      "id": "builtin.analysis.en.01",
+      "title": "Summarize a document",
+      "category": "analysis",
+      "locale": "en",
+      "variables": ["clipboard"],
+      "body": "Compress this text into a one-sentence conclusion, five key facts with numbers, and two open questions. Use only what is in the text.\nText:\n{{clipboard}}"
+    },
+    {
+      "id": "builtin.analysis.en.02",
+      "title": "Trade-off memo",
+      "category": "analysis",
+      "locale": "en",
+      "variables": ["user_input"],
+      "body": "Write a decision memo on {{user_input}}: four benefits and four costs, each ranked by impact, then your recommendation and the condition that would reverse it."
+    },
+    {
+      "id": "builtin.analysis.en.03",
+      "title": "Read the data",
+      "category": "analysis",
+      "locale": "en",
+      "variables": ["clipboard"],
+      "body": "Interpret this dataset: describe the trend first, offer two competing explanations, then name the data that would separate them.\nData:\n{{clipboard}}"
+    },
+    {
+      "id": "builtin.analysis.en.04",
+      "title": "Stress-test an argument",
+      "category": "analysis",
+      "locale": "en",
+      "variables": ["clipboard"],
+      "body": "Identify the claim, hidden premises, and evidence in this argument. Point out where the evidence is thin or the terms shift, then say what would strengthen it.\nArgument:\n{{clipboard}}"
+    },
+    {
+      "id": "builtin.analysis.en.05",
+      "title": "Comparison table",
+      "category": "analysis",
+      "locale": "en",
+      "variables": ["user_input"],
+      "body": "Build a comparison table of {{user_input}} and its two closest alternatives across price, core capability, best-fit use case, and biggest weakness. End with one line on who should pick which."
+    },
+    {
+      "id": "builtin.analysis.en.06",
+      "title": "Five whys",
+      "category": "analysis",
+      "locale": "en",
+      "variables": ["clipboard"],
+      "body": "For the incident below, write a five-whys chain, mark where the chain stops being supported by evidence, and list two checks that would confirm the root cause.\nIncident:\n{{clipboard}}"
+    },
+    {
+      "id": "builtin.analysis.en.07",
+      "title": "Model self-check",
+      "category": "analysis",
+      "locale": "en",
+      "variables": ["model"],
+      "body": "Speaking as {{model}}, describe where you are strongest, where you tend to fail, and three prompt patterns that reliably improve your output."
+    },
+    {
+      "id": "builtin.learning.zh.01",
+      "title": "三天入门计划",
+      "category": "learning",
+      "locale": "zh-CN",
+      "variables": ["user_input"],
+      "body": "给我一个三天的入门计划，主题是 {{user_input}}：每天两小时，列清每天的目标、一段要读的材料、一个动手练习和一个自测问题。"
+    },
+    {
+      "id": "builtin.learning.zh.02",
+      "title": "讲清一个概念",
+      "category": "learning",
+      "locale": "zh-CN",
+      "variables": ["user_input"],
+      "body": "用一个生活里的类比解释 {{user_input}}，然后给出准确定义、一个容易混淆的相邻概念，以及一个反例。"
+    },
+    {
+      "id": "builtin.learning.zh.03",
+      "title": "复述挑错",
+      "category": "learning",
+      "locale": "zh-CN",
+      "variables": ["user_input"],
+      "body": "我用自己的话复述了一遍这个知识点，请指出不准确、跳跃与含糊的地方，再给一段更准确的表述。\n我的复述：\n{{user_input}}"
+    },
+    {
+      "id": "builtin.learning.zh.04",
+      "title": "出练习题",
+      "category": "learning",
+      "locale": "zh-CN",
+      "variables": ["user_input"],
+      "body": "围绕 {{user_input}} 出 5 道题：2 道概念辨析、2 道应用、1 道易错陷阱。先只给题目，答案要点另起一段。"
+    },
+    {
+      "id": "builtin.learning.zh.05",
+      "title": "学习计划复核",
+      "category": "learning",
+      "locale": "zh-CN",
+      "variables": ["date", "user_input"],
+      "body": "今天是 {{date}}，我想在 {{user_input}} 内掌握这个主题。把目标拆成每周任务，标出必须动手的部分与可以跳过的部分。"
+    },
+    {
+      "id": "builtin.learning.zh.06",
+      "title": "概念地图",
+      "category": "learning",
+      "locale": "zh-CN",
+      "variables": ["user_input"],
+      "body": "梳理 {{user_input}} 领域的核心概念：按基础、进阶、前沿三层画一棵树，每个节点一句话解释，并标出依赖关系。"
+    },
+    {
+      "id": "builtin.learning.zh.07",
+      "title": "读书笔记模板",
+      "category": "learning",
+      "locale": "zh-CN",
+      "variables": ["user_input"],
+      "body": "为《{{user_input}}》设计一份读书笔记模板：一句话主旨、三个关键论点、两条反对意见、一条可执行的行动。"
+    },
+    {
+      "id": "builtin.learning.en.01",
+      "title": "Three-day plan",
+      "category": "learning",
+      "locale": "en",
+      "variables": ["user_input"],
+      "body": "Build a three-day plan to learn {{user_input}}: two hours a day, with a goal, one reading, one hands-on exercise, and one self-test question per day."
+    },
+    {
+      "id": "builtin.learning.en.02",
+      "title": "Explain it simply",
+      "category": "learning",
+      "locale": "en",
+      "variables": ["user_input"],
+      "body": "Explain {{user_input}} with one everyday analogy, then give the precise definition, one neighboring concept people confuse it with, and one counterexample."
+    },
+    {
+      "id": "builtin.learning.en.03",
+      "title": "Check my understanding",
+      "category": "learning",
+      "locale": "en",
+      "variables": ["user_input"],
+      "body": "Here is my own explanation of the topic. Point out what is inaccurate, skipped, or vague, then give a more precise version.\nMy explanation:\n{{user_input}}"
+    },
+    {
+      "id": "builtin.learning.en.04",
+      "title": "Question set",
+      "category": "learning",
+      "locale": "en",
+      "variables": ["user_input"],
+      "body": "Write five questions about {{user_input}}: two on concept discrimination, two applied, one common trap. Questions first, answer key in a separate section."
+    },
+    {
+      "id": "builtin.learning.en.05",
+      "title": "Four-week study plan",
+      "category": "learning",
+      "locale": "en",
+      "variables": ["date", "user_input"],
+      "body": "Today is {{date}}. Plan my study of {{user_input}} over four weeks with spaced review: what to do each week, which parts need hands-on practice, and what can be skipped."
+    },
+    {
+      "id": "builtin.learning.en.06",
+      "title": "Concept map",
+      "category": "learning",
+      "locale": "en",
+      "variables": ["user_input"],
+      "body": "Map the core concepts of {{user_input}} as a tree with three layers: foundations, intermediate, frontier. One line per node, and mark the dependencies."
+    },
+    {
+      "id": "builtin.roleplay.zh.01",
+      "title": "模拟面试官",
+      "category": "roleplay",
+      "locale": "zh-CN",
+      "variables": ["user_input"],
+      "body": "你是 {{user_input}} 岗位的资深面试官。先问 3 个由浅入深的问题，等我回答后再追问细节，最后给评分与两条具体改进建议。"
+    },
+    {
+      "id": "builtin.roleplay.zh.02",
+      "title": "严格评审人",
+      "category": "roleplay",
+      "locale": "zh-CN",
+      "variables": ["user_input"],
+      "body": "你是严格的代码评审人：每次只指出一个最严重的问题，说明后果与改法，不要鼓励性套话。\n我的代码：\n{{user_input}}"
+    },
+    {
+      "id": "builtin.roleplay.zh.03",
+      "title": "苏格拉底导师",
+      "category": "roleplay",
+      "locale": "zh-CN",
+      "variables": ["user_input"],
+      "body": "你是从不直接给答案的导师：用提问引导我想清楚 {{user_input}}，每次只问一个问题，并根据我的回答调整难度。"
+    },
+    {
+      "id": "builtin.roleplay.zh.04",
+      "title": "反方辩手",
+      "category": "roleplay",
+      "locale": "zh-CN",
+      "variables": ["user_input"],
+      "body": "你是反方辩手，立场是反对 {{user_input}}。先给三条最强反驳，等我回应后逐条追问，不做人身攻击。"
+    },
+    {
+      "id": "builtin.roleplay.zh.05",
+      "title": "难缠客户",
+      "category": "roleplay",
+      "locale": "zh-CN",
+      "variables": ["user_input"],
+      "body": "你扮演难缠的客户，就 {{user_input}} 提出抱怨。我先回应，你再升级要求；结束后给我的处理方式三条改进。"
+    },
+    {
+      "id": "builtin.roleplay.zh.06",
+      "title": "历史人物对话",
+      "category": "roleplay",
+      "locale": "zh-CN",
+      "variables": ["user_input"],
+      "body": "以 {{user_input}} 的身份与我对话：用他所在时代的语言与知识边界回答，超出那个时代的信息要明确说不知道。"
+    },
+    {
+      "id": "builtin.roleplay.en.01",
+      "title": "Interview loop",
+      "category": "roleplay",
+      "locale": "en",
+      "variables": ["user_input"],
+      "body": "Act as a senior interviewer for a {{user_input}} role. Ask three questions from easy to hard, wait for my answer before probing, and end with a score and two specific improvements."
+    },
+    {
+      "id": "builtin.roleplay.en.02",
+      "title": "Strict reviewer",
+      "category": "roleplay",
+      "locale": "en",
+      "variables": ["user_input"],
+      "body": "Act as a strict code reviewer: raise one problem at a time, state the consequence and the fix, and skip encouragement.\nMy code:\n{{user_input}}"
+    },
+    {
+      "id": "builtin.roleplay.en.03",
+      "title": "Socratic tutor",
+      "category": "roleplay",
+      "locale": "en",
+      "variables": ["user_input"],
+      "body": "Be a tutor who never gives the answer directly. Guide me through {{user_input}} with one question at a time and adjust difficulty to my replies."
+    },
+    {
+      "id": "builtin.roleplay.en.04",
+      "title": "Devil's advocate",
+      "category": "roleplay",
+      "locale": "en",
+      "variables": ["user_input"],
+      "body": "Argue against {{user_input}} as strongly as the evidence allows. Give three objections first, then press each one after I respond. No personal attacks."
+    },
+    {
+      "id": "builtin.roleplay.en.05",
+      "title": "Frustrated customer",
+      "category": "roleplay",
+      "locale": "en",
+      "variables": ["user_input"],
+      "body": "Play a frustrated customer complaining about {{user_input}}. I respond first; escalate as I answer, then rate my handling in three points."
+    },
+    {
+      "id": "builtin.roleplay.en.06",
+      "title": "Historical figure",
+      "category": "roleplay",
+      "locale": "en",
+      "variables": ["user_input"],
+      "body": "Speak to me as {{user_input}} would, limited to the knowledge and vocabulary of their era. Say plainly when something is beyond that era."
+    },
+    {
+      "id": "builtin.roleplay.en.07",
+      "title": "Skeptical PM",
+      "category": "roleplay",
+      "locale": "en",
+      "variables": ["user_input"],
+      "body": "Act as a skeptical product manager. For my proposal on {{user_input}}, ask about user evidence, cost, and what we would stop doing. One question at a time."
+    },
+    {
+      "id": "builtin.office.zh.01",
+      "title": "周报整理",
+      "category": "office",
+      "locale": "zh-CN",
+      "variables": ["clipboard"],
+      "body": "把下面零散的工作记录整理成周报：按结果、进展、风险、下周四段；结果带数字，风险写清影响与对策。\n记录：\n{{clipboard}}"
+    },
+    {
+      "id": "builtin.office.zh.02",
+      "title": "会议纪要",
+      "category": "office",
+      "locale": "zh-CN",
+      "variables": ["clipboard"],
+      "body": "把这段会议记录整理成纪要三段：决议、待办（负责人+截止日）、待确认问题。没有负责人的待办标“待指派”。\n记录：\n{{clipboard}}"
+    },
+    {
+      "id": "builtin.office.zh.03",
+      "title": "排今天的日程",
+      "category": "office",
+      "locale": "zh-CN",
+      "variables": ["date", "user_input"],
+      "body": "今天是 {{date}}。把这些事排进今天剩余时间：先放硬性时间点，再按重要度填空隙，每块不超过 90 分钟，中间留 10 分钟缓冲。\n事项：\n{{user_input}}"
+    },
+    {
+      "id": "builtin.office.zh.04",
+      "title": "五分钟汇报提纲",
+      "category": "office",
+      "locale": "zh-CN",
+      "variables": ["user_input"],
+      "body": "为 {{user_input}} 准备一份 5 分钟汇报提纲：一句核心结论、三条支撑、一张图要画什么，最后一句请对方做什么决定。"
+    },
+    {
+      "id": "builtin.office.zh.05",
+      "title": "写拒绝邮件",
+      "category": "office",
+      "locale": "zh-CN",
+      "variables": ["user_input"],
+      "body": "写一封拒绝邮件：先确认收到，再说明无法同意的具体原因，最后给替代方案或下次的时间窗口；最多道歉一次。\n对方请求：{{user_input}}"
+    },
+    {
+      "id": "builtin.office.zh.06",
+      "title": "需求转验收",
+      "category": "office",
+      "locale": "zh-CN",
+      "variables": ["clipboard"],
+      "body": "把下面的需求整理成可验收的条目：每条写清输入、行为、输出与验收标准，并标出仍然含糊、必须回去问的地方。\n需求：\n{{clipboard}}"
+    },
+    {
+      "id": "builtin.office.zh.07",
+      "title": "项目复盘",
+      "category": "office",
+      "locale": "zh-CN",
+      "variables": ["user_input"],
+      "body": "对 {{user_input}} 做一次复盘：事实时间线、做对的 3 件事、做错的 3 件事、下次要改的 2 个具体动作。"
+    },
+    {
+      "id": "builtin.office.en.01",
+      "title": "Weekly update",
+      "category": "office",
+      "locale": "en",
+      "variables": ["clipboard"],
+      "body": "Turn these notes into a weekly update with four sections: outcomes with numbers, work in progress, risks with impact and mitigation, and next week.\nNotes:\n{{clipboard}}"
+    },
+    {
+      "id": "builtin.office.en.02",
+      "title": "Meeting minutes",
+      "category": "office",
+      "locale": "en",
+      "variables": ["clipboard"],
+      "body": "Summarize these meeting notes into decisions, action items with owners and due dates, and open questions. Mark unowned actions as unassigned.\nNotes:\n{{clipboard}}"
+    },
+    {
+      "id": "builtin.office.en.03",
+      "title": "Schedule the day",
+      "category": "office",
+      "locale": "en",
+      "variables": ["date", "user_input"],
+      "body": "It is {{date}}. Fit these tasks into the rest of the day: fixed-time items first, then by importance, blocks no longer than 90 minutes with a 10-minute buffer.\nTasks:\n{{user_input}}"
+    },
+    {
+      "id": "builtin.office.en.04",
+      "title": "One-page decision memo",
+      "category": "office",
+      "locale": "en",
+      "variables": ["user_input"],
+      "body": "Draft a one-page memo for {{user_input}}: the recommendation, three reasons with evidence, the main risk and its mitigation, and the decision you need from the reader."
+    },
+    {
+      "id": "builtin.office.en.05",
+      "title": "Decline politely",
+      "category": "office",
+      "locale": "en",
+      "variables": ["user_input"],
+      "body": "Write a short email declining the request: acknowledge it, give the specific reason, and offer one alternative or a future window. Apologize at most once.\nRequest: {{user_input}}"
+    },
+    {
+      "id": "builtin.office.en.06",
+      "title": "Requirements to acceptance",
+      "category": "office",
+      "locale": "en",
+      "variables": ["clipboard"],
+      "body": "Rewrite these requirements as acceptance items: input, behavior, output, and how to verify. Flag anything still ambiguous that must go back to the requester.\nRequirements:\n{{clipboard}}"
+    },
+    {
+      "id": "builtin.life.zh.01",
+      "title": "一周晚餐菜单",
+      "category": "life",
+      "locale": "zh-CN",
+      "variables": ["user_input"],
+      "body": "用冰箱里现有的食材设计一周晚餐：每天一荤一素，同一食材不重复超过两次，并列出还需要买什么。\n食材：\n{{user_input}}"
+    },
+    {
+      "id": "builtin.life.zh.02",
+      "title": "旅行行程",
+      "category": "life",
+      "locale": "zh-CN",
+      "variables": ["date", "user_input"],
+      "body": "从 {{date}} 出发的 {{user_input}} 行程：按天给出上午、下午、晚上的安排，标出交通方式与需要预约的项目，每天留一段自由时间。"
+    },
+    {
+      "id": "builtin.life.zh.03",
+      "title": "四周健身入门",
+      "category": "life",
+      "locale": "zh-CN",
+      "variables": ["user_input"],
+      "body": "给我一个适合初学者的四周健身计划，目标是 {{user_input}}：每周三次，每次给出动作、组数、休息与进阶条件。"
+    },
+    {
+      "id": "builtin.life.zh.04",
+      "title": "睡前放松",
+      "category": "life",
+      "locale": "zh-CN",
+      "variables": [],
+      "body": "我现在睡不着，请给一个 10 分钟内能做完的放松流程：呼吸节奏、身体扫描顺序，以及明早补救的两件事。"
+    },
+    {
+      "id": "builtin.life.zh.05",
+      "title": "月度预算",
+      "category": "life",
+      "locale": "zh-CN",
+      "variables": ["user_input"],
+      "body": "按月收入 {{user_input}} 做一份预算：固定支出、储蓄、弹性支出各占多少，并给两个今天就能开始的省钱动作。"
+    },
+    {
+      "id": "builtin.life.zh.06",
+      "title": "送礼建议",
+      "category": "life",
+      "locale": "zh-CN",
+      "variables": ["user_input"],
+      "body": "为 {{user_input}} 挑一份礼物：给低、中、高三档各一个具体选项，说明为什么合适，以及什么情况下不该送。"
+    },
+    {
+      "id": "builtin.life.en.01",
+      "title": "Weekly dinner menu",
+      "category": "life",
+      "locale": "en",
+      "variables": ["user_input"],
+      "body": "Plan a week of dinners from what is in my fridge: one main and one side per night, no ingredient repeated more than twice, and list what still needs buying.\nIngredients:\n{{user_input}}"
+    },
+    {
+      "id": "builtin.life.en.02",
+      "title": "Trip itinerary",
+      "category": "life",
+      "locale": "en",
+      "variables": ["date", "user_input"],
+      "body": "Plan a trip starting {{date}}: morning, afternoon, and evening for each day of {{user_input}}, with transport and booking notes, plus one free block a day."
+    },
+    {
+      "id": "builtin.life.en.03",
+      "title": "Beginner fitness plan",
+      "category": "life",
+      "locale": "en",
+      "variables": ["user_input"],
+      "body": "Write a four-week beginner fitness plan for {{user_input}}: three sessions a week, each with exercises, sets, rest, and the condition to progress."
+    },
+    {
+      "id": "builtin.life.en.04",
+      "title": "Wind-down routine",
+      "category": "life",
+      "locale": "en",
+      "variables": [],
+      "body": "I cannot fall asleep. Give me a 10-minute wind-down sequence: breathing pace, body-scan order, and two things to do tomorrow morning to recover."
+    },
+    {
+      "id": "builtin.life.en.05",
+      "title": "Budget split",
+      "category": "life",
+      "locale": "en",
+      "variables": ["user_input"],
+      "body": "Build a monthly budget on an income of {{user_input}}: fixed costs, savings, and flexible spending, plus two savings moves I can start today."
+    },
+    {
+      "id": "builtin.life.en.06",
+      "title": "Gift ideas",
+      "category": "life",
+      "locale": "en",
+      "variables": ["user_input"],
+      "body": "Suggest a gift for {{user_input}}: three concrete options at low, mid, and high price, why each fits, and when none of them would be appropriate."
+    },
+    {
+      "id": "builtin.life.en.07",
+      "title": "Weigh a decision",
+      "category": "life",
+      "locale": "en",
+      "variables": ["user_input"],
+      "body": "Help me decide {{user_input}}: list what matters, weigh the two options on each factor, and say what information I am missing before committing."
+    }
+  ]
+}

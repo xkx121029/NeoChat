@@ -69,6 +69,17 @@ internal interface ConversationDao {
             "sync_version = sync_version + 1 WHERE id = :id AND deleted_at IS NULL",
     )
     suspend fun softDelete(id: String, at: Long, rev: String)
+
+    /** 导出用：所有未删除的会话（含已归档），按创建时间正序。 */
+    @Query("SELECT * FROM conversation WHERE deleted_at IS NULL ORDER BY created_at ASC")
+    suspend fun listAlive(): List<ConversationEntity>
+
+    /** 设置页"清空会话"：一次性给所有未删除的会话打 `deleted_at`，返回行数。 */
+    @Query(
+        "UPDATE conversation SET deleted_at = :at, updated_at = :at, rev = :rev, " +
+            "sync_version = sync_version + 1 WHERE deleted_at IS NULL",
+    )
+    suspend fun softDeleteAll(at: Long, rev: String): Int
 }
 
 /** 消息树：`parent_id` + `sibling_index` 决定分支，`status` 的四种取值见 DDL。 */
@@ -148,6 +159,18 @@ internal interface MessageDao {
             "sync_version = sync_version + 1 WHERE status = 'streaming'",
     )
     suspend fun abortStreaming(at: Long, rev: String): Int
+
+    /** 设置页"清空会话"：消息与它的会话一起打 `deleted_at`，返回被标记的行数。 */
+    @Query(
+        "UPDATE message SET deleted_at = :at, updated_at = :at, rev = :rev, " +
+            "sync_version = sync_version + 1 WHERE deleted_at IS NULL",
+    )
+    suspend fun softDeleteAll(at: Long, rev: String): Int
+
+    /** 清空会话时全文索引整表清空：索引只覆盖活着消息，此时一条都不剩。 */
+    @SkipQueryVerification
+    @Query("DELETE FROM message_fts")
+    suspend fun clearSearchRows(): Int
 }
 
 /** part 是流式落盘的最小单位：每个 delta 直接追加到 `body`。 */
@@ -187,15 +210,129 @@ internal interface UsageRecordDao {
     suspend fun listForConversation(conversationId: String): List<UsageRecordEntity>
 }
 
-/** 运行时设置页（本期只用到 `sync.device_id`）。 */
+/** 运行时设置页（`sync.device_id`、`ui.theme_mode`、当前模型）。 */
 @Dao
 internal interface AppSettingDao {
 
     @Query("SELECT value_json FROM app_setting WHERE key = :key")
     suspend fun value(key: String): String?
 
+    /** 设置页与顶栏要随写入即时更新，所以读侧也给 Flow。 */
+    @Query("SELECT value_json FROM app_setting WHERE key = :key")
+    fun observe(key: String): Flow<String?>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun put(entity: AppSettingEntity)
+}
+
+/** provider / model / provider_key 三张表：设置页的增删改与顶栏模型切换都走这里。 */
+@Dao
+internal interface ProviderDao {
+
+    @Query("SELECT * FROM provider WHERE deleted_at IS NULL ORDER BY sort_order ASC, created_at ASC")
+    fun observeAlive(): Flow<List<ProviderEntity>>
+
+    @Query("SELECT * FROM model WHERE deleted_at IS NULL ORDER BY sort_order ASC, created_at ASC")
+    fun observeModels(): Flow<List<ModelEntity>>
+
+    @Query("SELECT * FROM provider_key WHERE deleted_at IS NULL")
+    fun observeKeys(): Flow<List<ProviderKeyEntity>>
+
+    /** 建表取 id 前判断"表里有没有 provider"（含已删除，避免每次启动重复灌旧配置）。 */
+    @Query("SELECT COUNT(*) FROM provider")
+    suspend fun countAll(): Long
+
+    @Query("SELECT * FROM provider WHERE id = :id AND deleted_at IS NULL")
+    suspend fun findProvider(id: String): ProviderEntity?
+
+    @Query("SELECT * FROM model WHERE id = :id AND deleted_at IS NULL")
+    suspend fun findModel(id: String): ModelEntity?
+
+    @Query(
+        "SELECT * FROM model WHERE provider_id = :providerId AND deleted_at IS NULL " +
+            "ORDER BY sort_order ASC, created_at ASC LIMIT 1",
+    )
+    suspend fun firstModel(providerId: String): ModelEntity?
+
+    @Query(
+        "SELECT * FROM provider_key WHERE provider_id = :providerId AND deleted_at IS NULL " +
+            "ORDER BY created_at ASC LIMIT 1",
+    )
+    suspend fun findKey(providerId: String): ProviderKeyEntity?
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertProvider(entity: ProviderEntity)
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertKey(entity: ProviderKeyEntity)
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertModel(entity: ModelEntity)
+
+    @Query(
+        "UPDATE provider SET name = :name, protocol = :protocol, base_url = :baseUrl, " +
+            "updated_at = :at, rev = :rev, sync_version = sync_version + 1 " +
+            "WHERE id = :id AND deleted_at IS NULL",
+    )
+    suspend fun updateProvider(
+        id: String,
+        name: String,
+        protocol: String,
+        baseUrl: String,
+        at: Long,
+        rev: String,
+    )
+
+    @Query(
+        "UPDATE model SET model_key = :modelKey, display_name = :displayName, " +
+            "updated_at = :at, rev = :rev, sync_version = sync_version + 1 " +
+            "WHERE id = :id AND deleted_at IS NULL",
+    )
+    suspend fun updateModel(id: String, modelKey: String, displayName: String, at: Long, rev: String)
+
+    @Query(
+        "UPDATE model SET deleted_at = :at, updated_at = :at, rev = :rev, " +
+            "sync_version = sync_version + 1 WHERE id = :id AND deleted_at IS NULL",
+    )
+    suspend fun softDeleteModel(id: String, at: Long, rev: String)
+
+    @Query(
+        "UPDATE model SET deleted_at = :at, updated_at = :at, rev = :rev, " +
+            "sync_version = sync_version + 1 WHERE provider_id = :providerId AND deleted_at IS NULL",
+    )
+    suspend fun softDeleteModelsOf(providerId: String, at: Long, rev: String)
+
+    @Query(
+        "UPDATE provider SET deleted_at = :at, updated_at = :at, rev = :rev, " +
+            "sync_version = sync_version + 1 WHERE id = :id AND deleted_at IS NULL",
+    )
+    suspend fun softDeleteProvider(id: String, at: Long, rev: String)
+
+    @Query(
+        "UPDATE provider_key SET deleted_at = :at, updated_at = :at " +
+            "WHERE provider_id = :providerId AND deleted_at IS NULL",
+    )
+    suspend fun softDeleteKeysOf(providerId: String, at: Long)
+}
+
+/**
+ * 用户自建提示词：内置库随 APK 打包在 assets 里（只读），这张表只存用户新建/改过的行。
+ * 软删走 `deleted_at`，与 DDL 的部分索引 `idx_prompt_category` 的口径一致。
+ */
+@Dao
+internal interface PromptTemplateDao {
+
+    @Query("SELECT * FROM prompt_template WHERE deleted_at IS NULL ORDER BY sort_order ASC, created_at DESC")
+    fun observeAlive(): Flow<List<PromptTemplateEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(entity: PromptTemplateEntity)
+
+    @Query(
+        "UPDATE prompt_template SET deleted_at = :at, updated_at = :at, rev = :rev, " +
+            "sync_version = sync_version + 1 WHERE id = :id AND deleted_at IS NULL",
+    )
+    suspend fun softDelete(id: String, at: Long, rev: String)
 }
 
 /** `message_fts` 的一行查询结果（列名来自查询别名，Room 按名字映射，不是实体表）。 */

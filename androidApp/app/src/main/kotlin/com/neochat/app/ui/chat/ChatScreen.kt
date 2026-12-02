@@ -15,6 +15,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.material3.DrawerState
+import androidx.compose.material3.ModalDrawerSheet
+import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
@@ -34,7 +37,9 @@ import com.neochat.app.chat.ChatMessageUi
 import com.neochat.app.chat.ChatUiState
 import com.neochat.app.chat.ChatViewModel
 import com.neochat.app.chat.ProviderConfigStore
-import com.neochat.app.chat.ProviderField
+import com.neochat.app.chat.SettingsController
+import com.neochat.app.ui.AppScreen
+import com.neochat.app.ui.NavigationState
 import com.neochat.app.ui.theme.LocalNeoColors
 import com.neochat.app.ui.theme.Space
 import com.neochat.protocol.errors.ErrorAction
@@ -43,30 +48,39 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
 /**
- * 普通对话整屏：渐变页面底（L01→L02）、顶栏、消息列表/空态、输入栏，外加配置对话框与提示条。
+ * 普通对话整屏：渐变页面底（L01→L02）、顶栏、消息列表/空态、输入栏，外加提示条与消息菜单。
+ *
+ * 历史会话不占整页：左滑或点顶栏左键拉出 [ConversationDrawer]，选中就在原地换会话。
  * 这里只做"把意图转给 ViewModel + 把状态画出来"，没有任何请求逻辑。
  */
 @Composable
-public fun ChatScreen(viewModel: ChatViewModel, store: ProviderConfigStore) {
+public fun ChatScreen(
+    viewModel: ChatViewModel,
+    store: ProviderConfigStore,
+    settings: SettingsController,
+    navigation: NavigationState,
+    drawer: DrawerState,
+) {
     val state by viewModel.state.collectAsState()
     val conversations by viewModel.conversations.collectAsState()
     val archived by viewModel.archivedConversations.collectAsState()
-    var listOpen by remember { mutableStateOf(false) }
+    val settingsState by settings.state.collectAsState()
     val context = LocalContext.current
     val snackbarHost = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
-    val unavailableTemplate = stringResource(R.string.error_action_unavailable)
     val copiedNotice = stringResource(R.string.error_diagnostics_copied)
-    var providerFocus by remember { mutableStateOf<ProviderField?>(null) }
     var rawText by remember { mutableStateOf<String?>(null) }
     var menuTarget by remember { mutableStateOf<ChatMessageUi?>(null) }
     val messageCopiedNotice = stringResource(R.string.chat_copied)
     val codeCopiedNotice = stringResource(R.string.chat_copied_code)
     val messageDeletedNotice = stringResource(R.string.chat_deleted)
-    val saveFailedNotice = stringResource(R.string.provider_save_failed)
+
+    fun openSettings() {
+        navigation.show(AppScreen.SETTINGS)
+    }
 
     fun requireProvider() {
-        providerFocus = store.focusField(emptyMap())
+        openSettings()
     }
 
     val screen = ScreenCallbacks(
@@ -79,70 +93,70 @@ public fun ChatScreen(viewModel: ChatViewModel, store: ProviderConfigStore) {
             if (store.isReady) viewModel.submit() else requireProvider()
         },
         onNewChat = viewModel::startNewConversation,
-        onOpenProvider = ::requireProvider,
+        onOpenProvider = ::openSettings,
         onAction = { error, action ->
-            when (val effect = effectOf(error, action, store, context)) {
+            when (val effect = effectOf(error, action, context)) {
                 ActionEffect.Retry -> viewModel.retry()
-                is ActionEffect.Configure -> providerFocus = effect.focus
+                ActionEffect.Configure -> openSettings()
                 is ActionEffect.Copied -> copyDiagnostics(context, effect, copiedNotice, scope, snackbarHost)
                 is ActionEffect.ShowRaw -> rawText = effect.text
-                is ActionEffect.Unavailable ->
-                    scope.launch { snackbarHost.showSnackbar(unavailableTemplate.format(effect.actionLabel)) }
+                is ActionEffect.Unavailable -> scope.launch { snackbarHost.showSnackbar(effect.actionLabel) }
             }
         },
-        onDismissError = viewModel::dismissError,
+        onDismissError = { viewModel.dismissError(it) },
     )
-
     val input = InputCallbacks(
         onDraftChange = viewModel::updateDraft,
-        onSend = { if (store.isReady) viewModel.submit() else requireProvider() },
+        onSend = {
+            if (store.isReady) viewModel.submit() else requireProvider()
+        },
         onStop = viewModel::stop,
     )
 
-    ChatFrame(
-        state = state,
-        modelName = store.config.model.ifBlank { stringResource(R.string.chat_model_unset) },
-        screen = screen,
-        input = input,
-        snackbarHost = snackbarHost,
-        onOpenList = { listOpen = true },
-        onLongPressMessage = { menuTarget = it },
-    )
-
-    if (listOpen) {
-        ConversationPanel(
-            conversations = conversations,
-            archived = archived,
-            activeId = state.conversationId,
-            now = remember(listOpen) { System.currentTimeMillis() },
-            onSelect = { id ->
-                listOpen = false
-                viewModel.openConversation(id)
-            },
-            onNew = {
-                listOpen = false
-                viewModel.startNewConversation()
-                if (!store.isReady) requireProvider()
-            },
-            onDelete = viewModel::deleteConversation,
-            onArchive = viewModel::archiveConversation,
-            onUnarchive = viewModel::unarchiveConversation,
-            onClose = { listOpen = false },
+    ModalNavigationDrawer(
+        drawerState = drawer,
+        drawerContent = {
+            ModalDrawerSheet(drawerContainerColor = LocalNeoColors.current.raisedSurface) {
+                ConversationDrawer(
+                    conversations = conversations,
+                    archived = archived,
+                    activeId = state.conversationId,
+                    now = remember(conversations.size, archived.size) { System.currentTimeMillis() },
+                    onNew = {
+                        scope.launch { drawer.close() }
+                        viewModel.startNewConversation()
+                        if (!store.isReady) requireProvider()
+                    },
+                    onSelect = { id ->
+                        scope.launch { drawer.close() }
+                        viewModel.openConversation(id)
+                    },
+                    onDelete = viewModel::deleteConversation,
+                    onArchive = viewModel::archiveConversation,
+                    onUnarchive = viewModel::unarchiveConversation,
+                    onOpenSettings = {
+                        scope.launch { drawer.close() }
+                        openSettings()
+                    },
+                )
+            }
+        },
+    ) {
+        ChatFrame(
+            state = state,
+            modelName = settingsState.activeModelLabel().ifBlank { stringResource(R.string.chat_model_unset) },
+            providers = settingsState.providers,
+            activeModelId = settingsState.activeModelId,
+            screen = screen,
+            input = input,
+            snackbarHost = snackbarHost,
+            onOpenList = { scope.launch { drawer.open() } },
+            onSelectModel = settings::selectModel,
+            onOpenSettings = ::openSettings,
+            onLongPressMessage = { menuTarget = it },
         )
     }
 
-    providerFocus?.let { focus ->
-        ProviderDialog(
-            initial = store.config,
-            focus = focus,
-            onDismiss = { providerFocus = null },
-            onSave = { config ->
-                val saved = store.update(config)
-                providerFocus = null
-                if (!saved) scope.launch { snackbarHost.showSnackbar(saveFailedNotice) }
-            },
-        )
-    }
     rawText?.let { raw ->
         RawErrorDialog(raw = raw, onDismiss = { rawText = null })
     }
@@ -180,10 +194,14 @@ public fun ChatScreen(viewModel: ChatViewModel, store: ProviderConfigStore) {
 private fun ChatFrame(
     state: ChatUiState,
     modelName: String,
+    providers: List<com.neochat.app.chat.ProviderEntry>,
+    activeModelId: String?,
     screen: ScreenCallbacks,
     input: InputCallbacks,
     snackbarHost: SnackbarHostState,
     onOpenList: () -> Unit,
+    onSelectModel: (String) -> Unit,
+    onOpenSettings: () -> Unit,
     onLongPressMessage: (ChatMessageUi) -> Unit,
 ) {
     val colors = LocalNeoColors.current
@@ -198,8 +216,11 @@ private fun ChatFrame(
             ChatTopBar(
                 phase = state.phase,
                 modelName = modelName,
+                providers = providers,
+                activeModelId = activeModelId,
                 onOpenList = onOpenList,
-                onOpenProvider = screen.onOpenProvider,
+                onSelectModel = onSelectModel,
+                onOpenSettings = onOpenSettings,
             )
             Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
                 if (state.messages.isEmpty()) {

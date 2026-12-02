@@ -31,6 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import com.neochat.app.R
 import com.neochat.app.ui.theme.LocalNeoColors
 import com.neochat.app.ui.theme.Metrics
@@ -40,8 +41,9 @@ import com.neochat.app.ui.theme.neoStyle
 import com.neochat.app.ui.theme.TypeScale
 
 /**
- * 思考折叠行（§3.6 过程行几何 + ST09 图形）：
- * 24 图形列 / 8 间距 / 32 文字起点 / 最小高 32，点行展开全文，轮结束自动收回。
+ * 思考折叠行（§3.6 过程行几何 + ST09 图形 + ST08 实时窗口）：
+ * 24 图形列 / 8 间距 / 32 文字起点 / 最小高 32；思考中显示跟着最新字走的固定三行窗口，
+ * 点行展开全文，轮结束自动收回。
  */
 @Composable
 public fun ThinkingRow(
@@ -58,18 +60,29 @@ public fun ThinkingRow(
     Column(modifier = modifier.fillMaxWidth()) {
         ThinkingHeader(streaming = streaming, expanded = expanded, onToggle = { expanded = !expanded })
         AnimatedVisibility(
-            visible = expanded,
+            visible = expanded || streaming,
             enter = expandVertically(tween(durationMillis = Motion.collapseMs, easing = Motion.collapseCurve)),
             exit = shrinkVertically(tween(durationMillis = Motion.collapseMs, easing = Motion.collapseCurve)),
         ) {
             Text(
-                text = reasoning,
+                text = if (expanded) reasoning else liveWindow(reasoning),
                 style = neoStyle(TypeScale.streamRowDetail).copy(color = colors.textTertiary),
+                maxLines = if (expanded) Int.MAX_VALUE else Metrics.thinkingWindowLines,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(start = Metrics.streamRowIndent, top = Space.xs),
             )
         }
     }
 }
+
+/** ST08 实时窗口：只留最新三行，跟最新字走。 */
+private fun liveWindow(reasoning: String): String = reasoning
+    .lineSequence()
+    .filter { line -> line.isNotBlank() }
+    .toList()
+    .takeLast(Metrics.thinkingWindowLines)
+    .joinToString(separator = "
+")
 
 /** ST45–ST50 的行头：图形 24 列、8 间距、标签 bodyMedium/次级色、右侧箭头。 */
 @Composable

@@ -2,6 +2,7 @@ package com.neochat.app.data
 
 import androidx.room.Transactor
 import androidx.room.useWriterConnection
+import com.neochat.protocol.ProviderCost
 import com.neochat.protocol.UsageCounts
 import java.util.concurrent.Executors
 import kotlinx.coroutines.CoroutineDispatcher
@@ -87,9 +88,20 @@ internal class RoomChatStore(
         db.conversations().softDelete(id, now(), Uuid7.revision())
     }
 
+    override suspend fun clearAllConversations(): Int = writeTransaction {
+        val at = now()
+        val rev = Uuid7.revision()
+        db.messages().softDeleteAll(at, rev)
+        db.messages().clearSearchRows()
+        db.conversations().softDeleteAll(at, rev)
+    }
+
     override suspend fun loadMessages(conversationId: String): List<StoredMessage> = withContext(writer) {
         val rows = db.messages().listForConversation(conversationId)
         val parts = db.parts().listForConversation(conversationId).groupBy { it.messageId }
+        val usage = db.usage().listForConversation(conversationId)
+            .mapNotNull { entity -> entity.messageId?.let { id -> id to entity } }
+            .toMap()
         val byId = rows.associateBy { it.id }
         val leaf = db.conversations().find(conversationId)?.activeLeafMessageId
         val branch = mutableListOf<MessageEntity>()
@@ -108,6 +120,8 @@ internal class RoomChatStore(
                 text = own.firstOrNull { it.kind == KIND_TEXT }?.body.orEmpty(),
                 reasoning = own.firstOrNull { it.kind == KIND_REASONING }?.body.orEmpty(),
                 status = StoredStatus.of(row.status),
+                model = row.modelId,
+                usage = usage[row.id]?.toCounts(),
             )
         }
     }
@@ -169,24 +183,25 @@ internal class RoomChatStore(
         enqueue { db.parts().append(reasoningPartId, delta, at) }
     }
 
-    override fun recordUsage(conversationId: String, messageId: String, model: String?, counts: UsageCounts) {
+    override fun recordUsage(conversationId: String, messageId: String, draft: UsageRecordDraft) {
         val at = now()
+        val counts = draft.counts
         enqueue {
             db.usage().insert(
                 UsageRecordEntity(
                     id = Uuid7.next(at),
                     messageId = messageId,
                     providerId = PROVIDER_ID,
-                    modelId = model,
+                    modelId = draft.modelId,
                     conversationId = conversationId,
                     inputTokens = counts.input,
                     outputTokens = counts.output,
                     cachedTokens = counts.cached ?: 0,
                     reasoningTokens = counts.reasoning ?: 0,
-                    costEstimate = counts.providerCost?.amount?.toDoubleOrNull(),
-                    providerCost = null,
+                    costEstimate = draft.costEstimate,
+                    providerCost = counts.providerCost?.amount?.toDoubleOrNull(),
                     currency = counts.providerCost?.currency ?: DEFAULT_CURRENCY,
-                    priceSnapshotJson = null,
+                    priceSnapshotJson = draft.priceSnapshotJson,
                     isEstimate = counts.estimated ?: false,
                     errorBoundPct = counts.errorBoundPct,
                     createdAt = at,
@@ -300,6 +315,17 @@ internal class RoomChatStore(
                 .asCoroutineDispatcher()
     }
 }
+
+/** `usage_record` 行 → 协议计数（`provider_cost` 只在当时确实回报过时才有值）。 */
+private fun UsageRecordEntity.toCounts(): UsageCounts = UsageCounts(
+    input = inputTokens,
+    output = outputTokens,
+    cached = cachedTokens.takeIf { it > 0L },
+    reasoning = reasoningTokens.takeIf { it > 0L },
+    estimated = isEstimate,
+    errorBoundPct = errorBoundPct,
+    providerCost = providerCost?.let { ProviderCost(it.toString(), currency) },
+)
 
 /** 库里的会话行 → 列表用的一行。 */
 private fun summaries(source: Flow<List<ConversationEntity>>): Flow<List<ConversationSummary>> =

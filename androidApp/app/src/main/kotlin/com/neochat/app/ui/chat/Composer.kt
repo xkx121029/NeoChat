@@ -28,17 +28,26 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.TextFieldValue
 import com.neochat.app.R
 import com.neochat.app.chat.ChatPhase
+import com.neochat.app.chat.DraftCaret
 import com.neochat.app.chat.ChatUiState
 import com.neochat.app.ui.theme.LocalNeoColors
 import com.neochat.app.ui.theme.Metrics
@@ -85,6 +94,7 @@ public fun Composer(
         ) {
             DraftField(
                 draft = state.draft,
+                caret = state.caret,
                 onDraftChange = onDraftChange,
                 style = inputStyle,
                 placeholder = stringResource(R.string.composer_placeholder),
@@ -107,32 +117,49 @@ public fun Composer(
 }
 
 /**
- * 输入框用字符串重载（新的 `BasicTextField(state: TextFieldState, …)` 之外的旧重载，已被标记废弃）。
- * 草稿的唯一真源在 ViewModel，换成 `TextFieldState` 要把光标位置也搬进状态层，不属于本里程碑；
- * 迁移与 `InputTransformation` 一起排进输入生态（见交付偏差）。
+ * 输入框持有 `TextFieldValue`（草稿文字的真源仍在 ViewModel）：光标位置是纯界面状态，
+ * 只有提示词插入需要指定落点时，才由 `ChatUiState.caret` 发一个一次性请求。
+ * 每次请求带自增序号，同一个位置连插两次也会重新落位；用户自己打字不触发重排。
  */
-@Suppress("DEPRECATION")
 @Composable
 private fun RowScope.DraftField(
     draft: String,
+    caret: DraftCaret?,
     onDraftChange: (String) -> Unit,
     style: TextStyle,
     placeholder: String,
 ) {
     val colors = LocalNeoColors.current
+    var field by remember { mutableStateOf(TextFieldValue(draft)) }
+    var consumedCaret by remember { mutableLongStateOf(-1L) }
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(draft, caret) {
+        if (caret != null && caret.seq != consumedCaret) {
+            consumedCaret = caret.seq
+            field = TextFieldValue(draft, TextRange(caret.index.coerceIn(0, draft.length)))
+            focus.requestFocus()
+        } else if (field.text != draft) {
+            field = TextFieldValue(draft, TextRange(draft.length))
+        }
+    }
     Box(
         modifier = Modifier
             .weight(1f)
             .heightIn(min = Metrics.composerFieldMinHeight),
         contentAlignment = Alignment.CenterStart,
     ) {
-        if (draft.isEmpty()) {
+        if (field.text.isEmpty()) {
             Text(text = placeholder, style = style.copy(color = colors.inkFaint))
         }
         BasicTextField(
-            value = draft,
-            onValueChange = onDraftChange,
-            modifier = Modifier.fillMaxWidth(),
+            value = field,
+            onValueChange = { next ->
+                field = next
+                if (next.text != draft) onDraftChange(next.text)
+            },
+            modifier = Modifier
+                .fillMaxWidth()
+                .focusRequester(focus),
             textStyle = style,
             cursorBrush = SolidColor(colors.accent),
             maxLines = Metrics.composerMaxLines,

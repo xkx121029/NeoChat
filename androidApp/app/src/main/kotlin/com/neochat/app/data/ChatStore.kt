@@ -19,13 +19,26 @@ public enum class StoredStatus(public val wire: String) {
     }
 }
 
-/** 从库里读回的一条消息：正文与思考分别来自两个 part。 */
+/** 从库里读回的一条消息：正文与思考分别来自两个 part，用量来自 `usage_record`。 */
 public data class StoredMessage(
     val id: String,
     val role: StoredRole,
     val text: String,
     val reasoning: String,
     val status: StoredStatus,
+    val model: String? = null,
+    val usage: UsageCounts? = null,
+)
+
+/**
+ * 一条要落 `usage_record` 的用量。金额与单价快照由 chat 层算好再交下来，
+ * 落盘层不引单价表（数据层只负责写）。
+ */
+public data class UsageRecordDraft(
+    val modelId: String?,
+    val counts: UsageCounts,
+    val costEstimate: Double?,
+    val priceSnapshotJson: String?,
 )
 
 /** 会话列表的一行。标题为空表示用户还没说过话，界面显示占位文案。 */
@@ -84,6 +97,12 @@ public interface ChatStore {
     suspend fun deleteConversation(id: String)
 
     /**
+     * 设置页"清空会话"：所有会话与消息一起打 `deleted_at`（回收站保留 30 天），
+     * 同时清空 FTS 索引。返回被标记的会话数。
+     */
+    suspend fun clearAllConversations(): Int
+
+    /**
      * 全文搜索。查询串与写入共用 [SearchText] 的分词，空查询或环境没有 FTS5 时返回空列表。
      * 结果按 `message_id`（UUIDv7，按时间递增）与 part 序号排序，即消息的先后顺序。
      */
@@ -102,7 +121,7 @@ public interface ChatStore {
 
     fun appendReasoning(reasoningPartId: String, delta: String)
 
-    fun recordUsage(conversationId: String, messageId: String, model: String?, counts: UsageCounts)
+    fun recordUsage(conversationId: String, messageId: String, draft: UsageRecordDraft)
 
     fun finish(turn: TurnRefs, status: StoredStatus, finishReason: String?, errorJson: String?)
 

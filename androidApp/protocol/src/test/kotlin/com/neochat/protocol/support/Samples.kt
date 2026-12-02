@@ -17,6 +17,8 @@ internal sealed interface ChunkPattern {
     data class Bytes(val size: Int) : ChunkPattern
 
     data class RandomSlices(val seed: Long) : ChunkPattern
+
+    data object Lines : ChunkPattern
 }
 
 internal data class RunResult(
@@ -73,6 +75,19 @@ internal fun slice(bytes: ByteArray, pattern: ChunkPattern): List<ByteArray> = w
             out.add(bytes.copyOfRange(offset, minOf(offset + size, bytes.size)))
             offset += size
         }
+        out
+    }
+    ChunkPattern.Lines -> {
+        val out = ArrayList<ByteArray>()
+        var start = 0
+        for (index in bytes.indices) {
+            if (bytes[index] == '\n'.code.toByte()) {
+                out.add(bytes.copyOfRange(start, index + 1))
+                start = index + 1
+            }
+        }
+        if (start < bytes.size) out.add(bytes.copyOfRange(start, bytes.size))
+        if (out.isEmpty()) out.add(bytes)
         out
     }
 }

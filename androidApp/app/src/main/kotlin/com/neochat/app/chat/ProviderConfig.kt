@@ -5,10 +5,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 
 /**
- * 一个 OpenAI 兼容端点的连接参数。
+ * 一次请求真正要用的连接参数：当前 provider 的 base_url、解封后的密钥、当前模型的线上 id。
  *
- * 落盘口径见 [ProviderSettings]：base_url / model 明文可读，密钥经 Android Keystore 封装后
- * 才写进 `SharedPreferences`（ADR-002 §2.1），冷启动从这里读回并自动选中。
+ * 事实源是 `provider` / `provider_key` / `model` 三张表（[ProviderCatalog]）；这个类只是把
+ * 选中项拍平成请求层要的三个字段，界面与引擎都读它，所以切换模型后下一轮请求立即生效。
  */
 public data class ProviderConfig(
     public val baseUrl: String = "",
@@ -18,11 +18,8 @@ public data class ProviderConfig(
     public fun isReady(): Boolean = baseUrl.isNotBlank() && apiKey.isNotBlank() && model.isNotBlank()
 }
 
-/** 进程内单例式的配置持有者；`config` 是可观察状态，界面改完立即生效并顺手落盘。 */
-public class ProviderConfigStore(
-    initial: ProviderConfig = ProviderConfig(),
-    private val settings: ProviderSettings? = null,
-) {
+/** 当前生效配置的可观察外壳；由 [SettingsController] 在选中项变化时灌入。 */
+public class ProviderConfigStore(initial: ProviderConfig = ProviderConfig()) {
 
     public var config: ProviderConfig by mutableStateOf(initial)
         private set
@@ -30,37 +27,17 @@ public class ProviderConfigStore(
     public val isReady: Boolean
         get() = config.isReady()
 
-    /** 先更新内存再落盘；返回 false 表示密钥没能封装写盘（界面据此提示，不抛给用户）。 */
-    public fun update(next: ProviderConfig): Boolean {
+    /** 选中项变化后同步进来（含冷启动恢复）；不落盘，库才是唯一事实源。 */
+    public fun adopt(next: ProviderConfig) {
         config = ProviderConfig(
             baseUrl = next.baseUrl.trim(),
             apiKey = next.apiKey.trim(),
             model = next.model.trim(),
         )
-        return settings?.save(config) ?: true
-    }
-
-    /** 错误里的 `edit_provider {focus:"key"|"base_url"}` 用它决定对话框里先聚焦哪个字段。 */
-    public fun focusField(actionParams: Map<String, String>): ProviderField {
-        return when (actionParams["focus"]) {
-            FOCUS_KEY -> ProviderField.API_KEY
-            FOCUS_BASE_URL -> ProviderField.BASE_URL
-            else -> if (config.apiKey.isBlank()) ProviderField.API_KEY else ProviderField.BASE_URL
-        }
     }
 
     public companion object {
         /** providers.md §1 的协议 id。 */
         public const val PROVIDER_ID: String = "openai_compatible"
-
-        public const val FOCUS_KEY: String = "key"
-        public const val FOCUS_BASE_URL: String = "base_url"
     }
-}
-
-/** 配置对话框里的字段。 */
-public enum class ProviderField {
-    BASE_URL,
-    API_KEY,
-    MODEL,
 }

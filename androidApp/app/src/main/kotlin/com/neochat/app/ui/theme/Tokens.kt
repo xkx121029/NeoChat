@@ -426,6 +426,12 @@ public object TypeScale {
 
     /** T17 `monoSmall` 等宽小号 12 / 1.5（代码井语言标识、脚注来源）。 */
     public val monoSmall: TypeToken = TypeToken(12, FontWeight.Normal, 1.5f)
+
+    /**
+     * Y28b 回合脚注：`labelSmall` 12 / 三级色 / 行高 1.3 / 等宽数字
+     * 〔`app/lib/ui/chat/widgets/turn_footnote.dart`:18, 25, 49-51〕。用量行就是逐条消息的脚注。
+     */
+    public val footnote: TypeToken = TypeToken(12, FontWeight.Normal, 1.3f)
 }
 
 /** §2 里没有归入间距阶梯、确实用到的尺寸与比例。 */
@@ -575,6 +581,9 @@ public object Metrics {
     public val thinkingGlyphIdle: Dp = 15.dp
     public const val thinkingGlyphBgAlpha: Float = 0.1f
 
+    /** ST08 思考实时窗口：最多三行连续文字，点行展开全文，轮结束收回。 */
+    public const val thinkingWindowLines: Int = 3
+
     /** 思考行右侧箭头；源码未给尺寸，取 16（偏差已记）。 */
     public val thinkingChevron: Dp = 16.dp
 
@@ -708,6 +717,10 @@ internal object RenderTokens {
 
     /** §5 代码块可见行数上限（超出折叠）。 */
     const val codeVisibleLines: Int = 20_000
+
+    /** Y28 操作行按钮 36×36、图标 20（代码井头的复制键复用同一几何）。 */
+    val codeHeaderKey: Dp = 36.dp
+    val codeHeaderIcon: Dp = 20.dp
 }
 
 /** 代码井与公式字面用到的颜色角色（条目 ID 见 `LightCodeWell`）。 */
@@ -955,4 +968,46 @@ public object MenuMetrics {
 
     /** 推断值：组卡圆角取 R03 `md`（§1.7 R03 覆盖「菜单」）。 */
     public val groupRadius: Dp = Radii.md
+}
+
+/**
+ * 用量行（每条助手回复底部的回合脚注）。DESIGN-SYSTEM 唯一的出处是 §2.1 的回合脚注 Y28b：
+ * 最小高 36、内边距 `LTRB(8,4,4,4)`〔`app/lib/ui/chat/widgets/turn_footnote.dart`:62-67〕。
+ * 文字样式用 `TypeScale.footnote`（Y28b 的 `labelSmall` 12 / 1.3）。
+ */
+public object UsageMetrics {
+    /** Y28b 脚注容器最小高 36。 */
+    public val rowMinHeight: Dp = 36.dp
+
+    /** Y28b 内边距：左 8 贴正文左缘，右 4 为箭头 icon 的光学补偿，上下 4。 */
+    public val paddingStart: Dp = 8.dp
+    public val paddingEnd: Dp = 4.dp
+    public val paddingV: Dp = 4.dp
+}
+
+/**
+ * 模型选择器（§2.3 Y59–Y62 是顶栏胶囊；弹层卡片规格在 §1.9 B04 与 §4「模型选择入口」行）。
+ * ST15 另给了加载块高度 120。
+ */
+public object ModelSheetMetrics {
+    /** R04 `lg` = 20：弹层里模型卡圆角〔§4「模型选择入口」〕。 */
+    public val cardRadius: Dp = Radii.lg
+
+    /** B04 模型卡描边 1.5〔`app/lib/ui/chat/model_sheet.dart`:887〕。 */
+    public val cardBorder: Dp = 1.5.dp
+
+    /** P02 `lg` = 16：卡片内边距〔§4「模型选择入口」〕。 */
+    public val cardPadding: Dp = Space.lg
+
+    /** P02 `md` = 12：卡间间距〔§4「模型选择入口」〕。 */
+    public val cardGap: Dp = Space.md
+
+    /** §4「模型选择入口」：选中标记 20。 */
+    public val selectedMark: Dp = 20.dp
+
+    /** ST15 模型弹层加载块高度 120。 */
+    public val loadingHeight: Dp = 120.dp
+
+    /** R05 `xl` = 28：弹层顶部圆角〔ST40〕。 */
+    public val sheetRadius: Dp = Radii.xl
 }

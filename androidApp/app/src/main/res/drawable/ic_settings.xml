@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 设置：齿轮轮廓（工具栏与侧栏底部入口）。 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:pathData="M12,15.2 A3.2,3.2 0 1,0 12,8.8 A3.2,3.2 0 1,0 12,15.2 M19.4,13.4 L21.2,14.6 L19.6,17.4 L17.6,16.7 A6.6,6.6 0 0,1 15.9,18.4 L15.6,20.5 L12.4,20.5 L12.1,18.4 A6.6,6.6 0 0,1 10.4,16.7 L8.4,17.4 L6.8,14.6 L8.6,13.4 A6.6,6.6 0 0,1 8.6,11.2 L6.8,10 L8.4,7.2 L10.4,7.9 A6.6,6.6 0 0,1 12.1,6.2 L12.4,4.1 L15.6,4.1 L15.9,6.2 A6.6,6.6 0 0,1 17.6,7.9 L19.6,7.2 L21.2,10 L19.4,11.2 A6.6,6.6 0 0,1 19.4,13.4"
+        android:strokeColor="#FF000000"
+        android:strokeWidth="1.5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+</vector>

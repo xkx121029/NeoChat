@@ -72,7 +72,7 @@ public fun ErrorBanner(
             .semantics { liveRegion = LiveRegionMode.Assertive },
         shape = shape,
         color = colors.dangerContainer.copy(alpha = Metrics.bannerFillAlpha),
-        border = BorderStroke(Stroke.errorBanner, colors.danger.copy(alpha = Metrics.bannerBorderAlpha)),
+        border = BorderStroke(Stroke.errorBanner, colors.accent.copy(alpha = Metrics.bannerBorderAlpha)),
     ) {
         Row(
             modifier = Modifier.padding(

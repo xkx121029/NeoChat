@@ -3,15 +3,13 @@
 package com.neochat.app.ui.chat
 
 import android.content.Context
-import com.neochat.app.chat.ProviderConfigStore
-import com.neochat.app.chat.ProviderField
 import com.neochat.protocol.errors.ErrorAction
 import com.neochat.protocol.errors.ErrorObject
 
 /** 点一个错误操作之后界面该做什么；纯数据，解析层不碰 UI。 */
 internal sealed interface ActionEffect {
     data object Retry : ActionEffect
-    data class Configure(val focus: ProviderField) : ActionEffect
+    data object Configure : ActionEffect
     data class Copied(val text: String, val label: String) : ActionEffect
     data class ShowRaw(val text: String) : ActionEffect
     data class Unavailable(val actionLabel: String) : ActionEffect
@@ -21,12 +19,7 @@ internal sealed interface ActionEffect {
  * spec/errors.md §4 的 action 闭集 → 本里程碑能落地的效果。
  * 闭集里没有实现的（充值页、帮助页、MCP 设置等）返回 [ActionEffect.Unavailable]，界面给提示但不会崩。
  */
-internal fun effectOf(
-    error: ErrorObject,
-    action: ErrorAction,
-    store: ProviderConfigStore,
-    context: Context,
-): ActionEffect = when (action.a) {
+internal fun effectOf(error: ErrorObject, action: ErrorAction, context: Context): ActionEffect = when (action.a) {
     ACTION_RETRY, ACTION_RETRY_AFTER -> ActionEffect.Retry
 
     ACTION_EDIT_PROVIDER,
@@ -35,7 +28,7 @@ internal fun effectOf(
     ACTION_CHECK_BASE_URL,
     ACTION_CHECK_PROXY,
     ACTION_SWITCH_MODEL,
-    -> ActionEffect.Configure(store.focusField(ErrorCopy.params(action)))
+    -> ActionEffect.Configure
 
     ACTION_COPY_DIAGNOSTICS -> ActionEffect.Copied(diagnostics(error), diagnosticsLabel(error))
 

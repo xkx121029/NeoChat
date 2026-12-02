@@ -7,6 +7,7 @@ import com.neochat.app.data.StoreSnapshot
 import com.neochat.app.data.StoredMessage
 import com.neochat.app.data.StoredStatus
 import com.neochat.app.data.TurnRefs
+import com.neochat.app.data.UsageRecordDraft
 import com.neochat.protocol.UsageCounts
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -31,6 +32,7 @@ internal class FakeChatStore : ChatStore {
     val finished: MutableList<StoredStatus> = mutableListOf()
     var lastErrorJson: String? = null
     var lastUsage: UsageCounts? = null
+    var lastCostEstimate: Double? = null
     var reloaded: MutableList<String> = mutableListOf()
     val deletedMessages: MutableList<String> = mutableListOf()
 
@@ -101,8 +103,9 @@ internal class FakeChatStore : ChatStore {
         appendedReasoning.append(delta)
     }
 
-    override fun recordUsage(conversationId: String, messageId: String, model: String?, counts: UsageCounts) {
-        lastUsage = counts
+    override fun recordUsage(conversationId: String, messageId: String, draft: UsageRecordDraft) {
+        lastUsage = draft.counts
+        lastCostEstimate = draft.costEstimate
     }
 
     override fun finish(turn: TurnRefs, status: StoredStatus, finishReason: String?, errorJson: String?) {
@@ -114,6 +117,15 @@ internal class FakeChatStore : ChatStore {
         deletedMessages += messageId
         return 1
     }
+
+    override suspend fun clearAllConversations(): Int {
+        clearedAll += 1
+        summaryFlow.value = emptyList()
+        archivedFlow.value = emptyList()
+        return 1
+    }
+
+    var clearedAll: Int = 0
 
     override suspend fun quiesce(): Unit = Unit
 }
