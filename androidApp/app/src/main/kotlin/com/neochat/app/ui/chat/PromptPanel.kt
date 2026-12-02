@@ -69,7 +69,8 @@ import com.neochat.app.ui.theme.neoStyle
  * 输入 "/" 弹出的提示词面板：全屏 Dialog 承载（与会话列表面板同一种承载方式，不引入导航框架）。
  *
  * 结构：顶栏（关闭 / 标题 / 新建 / 设置）→ 搜索框 → 分类筛选 chips → 结果列表。
- * 搜索按标题与分类名（中英都命中）过滤，分类是精确筛选，两者同时生效。
+ * 搜索按标题与分类名（中英都命中）过滤，分类是精确筛选，两者同时生效；
+ * [initialQuery] 是输入框里 "/" 之后那段文字，打开即作为搜索词。
  * 选中即回调 [onSelect] 并关闭；用户自建的行带删除入口，内置行只读。
  */
 @Composable
@@ -82,8 +83,9 @@ public fun PromptPanel(
     onDelete: (String) -> Unit,
     onSaveSettings: (PromptSettings) -> Unit,
     onClose: () -> Unit,
+    initialQuery: String = "",
 ) {
-    var query by remember { mutableStateOf("") }
+    var query by remember(initialQuery) { mutableStateOf(initialQuery) }
     var category by remember { mutableStateOf<PromptCategory?>(null) }
     var settingsOpen by remember { mutableStateOf(false) }
     var createOpen by remember { mutableStateOf(false) }

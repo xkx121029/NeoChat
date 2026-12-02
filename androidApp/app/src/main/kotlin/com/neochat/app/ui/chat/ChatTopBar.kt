@@ -23,16 +23,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -45,7 +40,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.clickable
 import com.neochat.app.R
 import com.neochat.app.chat.ChatPhase
-import com.neochat.app.chat.ProviderEntry
 import com.neochat.app.ui.theme.LocalNeoColors
 import com.neochat.app.ui.theme.Metrics
 import com.neochat.app.ui.theme.Motion
@@ -57,17 +51,15 @@ import com.neochat.app.ui.theme.TypeScale
 
 /**
  * 顶部栏（§2.3 Y50–Y58）：56 高、12 水平内边距、标题胶囊 44 高（会话名 15/1.3、状态 11/1.25）、
- * 状态点 6 + 5 间距，右侧是模型胶囊（Y59–Y62）：点开列出全部 provider 下的模型，选中即切换。
+ * 状态点 6 + 5 间距，右侧是模型胶囊（Y59–Y62）：点开交给 [ModelPickerDialog]（NEOC-21），
+ * 选中即按 NEOC-23 的 `SettingsController` 数据流写入当前模型。
  */
 @Composable
 public fun ChatTopBar(
     phase: ChatPhase,
     modelName: String,
-    providers: List<ProviderEntry>,
-    activeModelId: String?,
     onOpenList: () -> Unit,
-    onSelectModel: (String) -> Unit,
-    onOpenSettings: () -> Unit,
+    onOpenModelPicker: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalNeoColors.current
@@ -97,115 +89,34 @@ public fun ChatTopBar(
                 PhaseStatus(phase = phase)
             }
         }
-        ModelSwitcher(
-            modelName = modelName,
-            providers = providers,
-            activeModelId = activeModelId,
-            onSelectModel = onSelectModel,
-            onOpenSettings = onOpenSettings,
-        )
+        ModelChip(modelName = modelName, onClick = onOpenModelPicker)
     }
 }
 
-/** 模型胶囊 + 弹层：按 provider 分组列出模型，当前项打勾；没有模型时给"去设置"的入口。 */
+/** 模型胶囊：整块可点，点开的是与"更多模型"同一个 [ModelPickerDialog]，不再有第二套清单。 */
 @Composable
-private fun ModelSwitcher(
-    modelName: String,
-    providers: List<ProviderEntry>,
-    activeModelId: String?,
-    onSelectModel: (String) -> Unit,
-    onOpenSettings: () -> Unit,
-) {
+private fun ModelChip(modelName: String, onClick: () -> Unit) {
     val colors = LocalNeoColors.current
-    var open by remember { mutableStateOf(false) }
-    Box {
-        ChromePill(shape = RoundedCornerShape(Radii.xl)) {
-            Row(
-                modifier = Modifier
-                    .heightIn(min = Metrics.modelChipMinHeight)
-                    .clickable { open = true }
-                    .padding(start = Metrics.modelChipPaddingStart, end = Metrics.modelChipPaddingEnd),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(Metrics.modelChipSuffixGap),
-            ) {
-                Text(
-                    text = modelName,
-                    style = neoStyle(TypeScale.modelChip).copy(color = colors.ink),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Icon(
-                    painter = painterResource(R.drawable.ic_chevron_down),
-                    contentDescription = stringResource(R.string.chat_model_settings),
-                    modifier = Modifier.size(Metrics.modelChipChevron),
-                    tint = colors.inkMuted,
-                )
-            }
-        }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            if (providers.none { it.models.isNotEmpty() }) {
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.models_empty)) },
-                    onClick = {
-                        open = false
-                        onOpenSettings()
-                    },
-                )
-            }
-            providers.filter { it.models.isNotEmpty() }.forEach { provider ->
-                Text(
-                    text = provider.name,
-                    style = neoStyle(TypeScale.labelMedium).copy(color = colors.inkFaint),
-                    modifier = Modifier.padding(
-                        start = Metrics.modelChipPaddingStart,
-                        end = Metrics.modelChipPaddingEnd,
-                        top = Space.sm,
-                        bottom = Space.xxs,
-                    ),
-                )
-                provider.models.forEach { model ->
-                    DropdownMenuItem(
-                        text = {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(Space.sm),
-                            ) {
-                                Text(
-                                    text = model.displayName,
-                                    style = neoStyle(TypeScale.titleMedium).copy(color = colors.ink),
-                                    modifier = Modifier.weight(1f),
-                                )
-                                if (model.id == activeModelId) {
-                                    Icon(
-                                        painter = painterResource(R.drawable.ic_check),
-                                        contentDescription = stringResource(R.string.settings_model_active),
-                                        modifier = Modifier.size(Metrics.modelChipChevron),
-                                        tint = colors.accent,
-                                    )
-                                }
-                            }
-                        },
-                        onClick = {
-                            open = false
-                            onSelectModel(model.id)
-                        },
-                    )
-                }
-            }
-            if (providers.any { it.models.isNotEmpty() }) {
-                HorizontalDivider(color = colors.rule, thickness = Stroke.hairline)
-            }
-            DropdownMenuItem(
-                text = {
-                    Text(
-                        text = stringResource(R.string.models_manage),
-                        style = neoStyle(TypeScale.labelLarge).copy(color = colors.accent),
-                    )
-                },
-                onClick = {
-                    open = false
-                    onOpenSettings()
-                },
+    ChromePill(shape = RoundedCornerShape(Radii.xl)) {
+        Row(
+            modifier = Modifier
+                .heightIn(min = Metrics.modelChipMinHeight)
+                .clickable(onClick = onClick)
+                .padding(start = Metrics.modelChipPaddingStart, end = Metrics.modelChipPaddingEnd),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Metrics.modelChipSuffixGap),
+        ) {
+            Text(
+                text = modelName,
+                style = neoStyle(TypeScale.modelChip).copy(color = colors.ink),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Icon(
+                painter = painterResource(R.drawable.ic_chevron_down),
+                contentDescription = stringResource(R.string.chat_model_settings),
+                modifier = Modifier.size(Metrics.modelChipChevron),
+                tint = colors.inkMuted,
             )
         }
     }

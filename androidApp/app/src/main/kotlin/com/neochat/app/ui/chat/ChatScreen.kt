@@ -21,6 +21,8 @@ import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -31,6 +33,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import com.neochat.app.R
 import com.neochat.app.chat.ChatMessageUi
@@ -65,15 +68,26 @@ public fun ChatScreen(
     val conversations by viewModel.conversations.collectAsState()
     val archived by viewModel.archivedConversations.collectAsState()
     val settingsState by settings.state.collectAsState()
+    val models by viewModel.models.collectAsState()
+    val currency by viewModel.currency.collectAsState()
+    val promptSettings by viewModel.promptSettings.collectAsState()
+    val promptTemplates by viewModel.promptTemplates.collectAsState()
     val context = LocalContext.current
     val snackbarHost = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val copiedNotice = stringResource(R.string.error_diagnostics_copied)
     var rawText by remember { mutableStateOf<String?>(null) }
     var menuTarget by remember { mutableStateOf<ChatMessageUi?>(null) }
+    var modelPickerOpen by remember { mutableStateOf(false) }
+    var promptPanelOpen by remember { mutableStateOf(false) }
+    var seededQuery by remember { mutableStateOf("") }
     val messageCopiedNotice = stringResource(R.string.chat_copied)
     val codeCopiedNotice = stringResource(R.string.chat_copied_code)
     val messageDeletedNotice = stringResource(R.string.chat_deleted)
+    val unresolvedPromptNotice = stringResource(R.string.prompt_unresolved)
+    val currentModel = store.config.model
+    val chinese = LocalResources.current.configuration.locales[0].language.startsWith("zh")
+    val choices = modelChoices(settingsState.providers, models.models)
 
     fun openSettings() {
         navigation.show(AppScreen.SETTINGS)
@@ -113,6 +127,14 @@ public fun ChatScreen(
         onStop = viewModel::stop,
     )
 
+    // "/" 开头即为提示词面板的触发：把斜杠之后那段文字带进搜索框，草稿本身清空。
+    LaunchedEffect(state.draft) {
+        val query = promptQuery(state.draft) ?: return@LaunchedEffect
+        seededQuery = query
+        viewModel.clearDraft()
+        promptPanelOpen = true
+    }
+
     ModalNavigationDrawer(
         drawerState = drawer,
         drawerContent = {
@@ -142,21 +164,64 @@ public fun ChatScreen(
             }
         },
     ) {
-        ChatFrame(
-            state = state,
-            modelName = settingsState.activeModelLabel().ifBlank { stringResource(R.string.chat_model_unset) },
-            providers = settingsState.providers,
-            activeModelId = settingsState.activeModelId,
-            screen = screen,
-            input = input,
-            snackbarHost = snackbarHost,
-            onOpenList = { scope.launch { drawer.open() } },
-            onSelectModel = settings::selectModel,
-            onOpenSettings = ::openSettings,
-            onLongPressMessage = { menuTarget = it },
-        )
+        CompositionLocalProvider(
+            LocalDisplayCurrency provides currency,
+            LocalCurrencyToggle provides viewModel::toggleCurrency,
+        ) {
+            ChatFrame(
+                state = state,
+                modelName = settingsState.activeModelLabel().ifBlank { currentModel }
+                    .ifBlank { stringResource(R.string.chat_model_unset) },
+                screen = screen,
+                input = input,
+                snackbarHost = snackbarHost,
+                onOpenList = { scope.launch { drawer.open() } },
+                onOpenModelPicker = {
+                    modelPickerOpen = true
+                    viewModel.refreshModels()
+                },
+                onLongPressMessage = { menuTarget = it },
+            )
+        }
     }
 
+    if (modelPickerOpen) {
+        ModelPickerDialog(
+            // 库里已有候选就先画清单：端点清单在拉的时候不挡路，也没有空转的进度圈。
+            state = models.copy(models = choices, loading = models.loading && choices.isEmpty()),
+            currentModel = currentModel,
+            onSelect = { model ->
+                settings.selectModelKey(model)
+                modelPickerOpen = false
+            },
+            onRefresh = viewModel::refreshModels,
+            onOpenProvider = {
+                modelPickerOpen = false
+                openSettings()
+            },
+            onDismiss = { modelPickerOpen = false },
+        )
+    }
+    if (promptPanelOpen) {
+        PromptPanel(
+            templates = promptTemplates,
+            settings = promptSettings,
+            chinese = chinese,
+            onSelect = { template ->
+                val unresolved = viewModel.applyPrompt(template)
+                if (unresolved.isNotEmpty()) {
+                    val tokens = unresolved.joinToString(" ") { it.placeholder }
+                    scope.launch { snackbarHost.showSnackbar(unresolvedPromptNotice.format(tokens)) }
+                }
+                promptPanelOpen = false
+            },
+            onCreate = viewModel::createPrompt,
+            onDelete = viewModel::deletePrompt,
+            onSaveSettings = viewModel::updatePromptSettings,
+            onClose = { promptPanelOpen = false },
+            initialQuery = seededQuery,
+        )
+    }
     rawText?.let { raw ->
         RawErrorDialog(raw = raw, onDismiss = { rawText = null })
     }
@@ -194,14 +259,11 @@ public fun ChatScreen(
 private fun ChatFrame(
     state: ChatUiState,
     modelName: String,
-    providers: List<com.neochat.app.chat.ProviderEntry>,
-    activeModelId: String?,
     screen: ScreenCallbacks,
     input: InputCallbacks,
     snackbarHost: SnackbarHostState,
     onOpenList: () -> Unit,
-    onSelectModel: (String) -> Unit,
-    onOpenSettings: () -> Unit,
+    onOpenModelPicker: () -> Unit,
     onLongPressMessage: (ChatMessageUi) -> Unit,
 ) {
     val colors = LocalNeoColors.current
@@ -216,11 +278,8 @@ private fun ChatFrame(
             ChatTopBar(
                 phase = state.phase,
                 modelName = modelName,
-                providers = providers,
-                activeModelId = activeModelId,
                 onOpenList = onOpenList,
-                onSelectModel = onSelectModel,
-                onOpenSettings = onOpenSettings,
+                onOpenModelPicker = onOpenModelPicker,
             )
             Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
                 if (state.messages.isEmpty()) {

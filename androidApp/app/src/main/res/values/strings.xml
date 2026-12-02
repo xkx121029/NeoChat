@@ -208,10 +208,11 @@
     <string name="settings_provider_delete_confirm">它下面的模型与密钥会一起移除，历史消息保留。</string>
     <string name="settings_model_delete_title">删除模型</string>
     <string name="settings_model_delete_confirm">删除后这个模型不再出现在顶栏切换列表里。</string>
-    <string name="settings_model_active">当前模型</string>
     <string name="settings_theme_light">亮色</string>
     <string name="settings_theme_dark">暗色</string>
     <string name="settings_theme_system">跟随系统</string>
+    <string name="settings_currency_title">用量显示货币：%1$s</string>
+    <string name="settings_currency_summary">点一下在 USD 与 CNY 之间切换；人民币按固定参考汇率折算，不是实时行情。</string>
     <string name="settings_export_title">导出全部会话</string>
     <string name="settings_export_summary">生成一个 JSON 文件，写到系统下载目录</string>
     <string name="settings_export_done">已导出到 %1$s</string>
@@ -236,6 +237,4 @@
     <string name="model_edit_title">编辑模型</string>
     <string name="model_key">模型 ID（线上名）</string>
     <string name="model_display_name">显示名称</string>
-    <string name="models_empty">还没有可用模型</string>
-    <string name="models_manage">管理提供商与模型</string>
 </resources>

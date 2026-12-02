@@ -52,6 +52,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import com.neochat.app.R
+import com.neochat.app.chat.DisplayCurrency
 import com.neochat.app.chat.ExportOutcome
 import com.neochat.app.chat.ModelEntry
 import com.neochat.app.chat.ProviderEntry
@@ -68,7 +69,7 @@ import com.neochat.app.ui.theme.TypeScale
 import com.neochat.app.ui.theme.neoStyle
 
 /**
- * 设置页：模型与提供商（增删改 + 选中）、外观（亮/暗/跟随系统）、数据（导出 / 清空）。
+ * 设置页：模型与提供商（增删改 + 选中）、外观（亮/暗/跟随系统）、用量行的显示货币、数据（导出 / 清空）。
  *
  * 每一项都落到 `provider` / `model` / `app_setting`，没有只改内存的开关：
  * 外观改完立刻重组主题，模型改完顶栏胶囊与下一轮请求一起变。
@@ -76,6 +77,8 @@ import com.neochat.app.ui.theme.neoStyle
 @Composable
 public fun SettingsScreen(
     controller: SettingsController,
+    currency: DisplayCurrency,
+    onToggleCurrency: () -> Unit,
     onBack: () -> Unit,
     onClearConversations: () -> Unit,
     modifier: Modifier = Modifier,
@@ -176,6 +179,13 @@ public fun SettingsScreen(
                             onClick = { controller.setTheme(mode) },
                         )
                     }
+                }
+                item {
+                    ActionRow(
+                        title = stringResource(R.string.settings_currency_title, currency.code),
+                        summary = stringResource(R.string.settings_currency_summary),
+                        onClick = onToggleCurrency,
+                    )
                 }
                 item { SectionHeader(stringResource(R.string.settings_section_data)) }
                 item {

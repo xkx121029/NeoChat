@@ -4,6 +4,7 @@ package com.neochat.app.ui
 
 import androidx.compose.material3.DrawerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -45,6 +46,7 @@ public fun AppRoot(
     navigation: NavigationState,
     drawer: DrawerState,
 ) {
+    val currency by viewModel.currency.collectAsState()
     when (navigation.screen) {
         AppScreen.CHAT -> ChatScreen(
             viewModel = viewModel,
@@ -55,6 +57,8 @@ public fun AppRoot(
         )
         AppScreen.SETTINGS -> SettingsScreen(
             controller = settings,
+            currency = currency,
+            onToggleCurrency = viewModel::toggleCurrency,
             onBack = { navigation.show(AppScreen.CHAT) },
             onClearConversations = viewModel::clearAllConversations,
         )

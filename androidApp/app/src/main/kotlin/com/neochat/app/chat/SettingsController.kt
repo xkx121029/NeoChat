@@ -109,6 +109,31 @@ public class SettingsController(
         guard { catalog.selectModel(id) }
     }
 
+    /**
+     * 模型弹层选中的是线上模型 id（可能来自端点清单或手输），不是 `model` 表的行 id。
+     *
+     * 库里已有这个 key 就选中那一行；没有就补进当前 provider 再选中——两条路都落库，
+     * 顶栏胶囊与下一轮请求读的是同一份状态，重启后选中项仍在。
+     */
+    public fun selectModelKey(modelKey: String) {
+        val key = modelKey.trim()
+        if (key.isEmpty()) return
+        val entries = mutableState.value.providers
+        val existing = entries.flatMap { it.models }.firstOrNull { it.modelKey == key }
+        if (existing != null) {
+            selectModel(existing.id)
+            return
+        }
+        val activeId = mutableState.value.activeModelId
+        val provider = entries.firstOrNull { entry -> entry.models.any { it.id == activeId } }
+            ?: entries.firstOrNull { it.hasKey }
+            ?: entries.firstOrNull()
+            ?: return
+        guard {
+            catalog.selectModel(catalog.addModel(provider.id, key, key))
+        }
+    }
+
     public fun setTheme(mode: ThemeMode) {
         guard { catalog.setThemeMode(mode) }
     }

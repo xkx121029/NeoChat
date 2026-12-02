@@ -1,5 +1,6 @@
 package com.neochat.app.data
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.util.Log
 
@@ -26,6 +27,8 @@ internal class PrefsKeyVault(
 
     private val prefs = context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
 
+    // app 模块不直接依赖 core-ktx，KTX 的 edit {} 在主线不可用；这里只能用平台 API。
+    @SuppressLint("UseKtx")
     override fun store(ref: String, apiKey: String): Boolean {
         val sealed = runCatching { SealedText.encode(sealer.seal(apiKey.toByteArray(Charsets.UTF_8))) }
             .getOrElse { failure ->
@@ -44,6 +47,7 @@ internal class PrefsKeyVault(
             }
     }
 
+    @SuppressLint("UseKtx")
     override fun forget(ref: String) {
         prefs.edit().remove(keyOf(ref)).apply()
     }

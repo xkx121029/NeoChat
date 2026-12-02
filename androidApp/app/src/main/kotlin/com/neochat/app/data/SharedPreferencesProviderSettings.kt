@@ -1,5 +1,6 @@
 package com.neochat.app.data
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.util.Log
 import com.neochat.app.chat.ProviderConfig
@@ -46,6 +47,8 @@ public class SharedPreferencesProviderSettings(
         return config
     }
 
+    // app 模块不直接依赖 core-ktx，KTX 的 edit {} 在主线不可用；这里只能用平台 API。
+    @SuppressLint("UseKtx")
     override fun save(config: ProviderConfig): Boolean {
         val editor = prefs.edit()
             .putString(KEY_ID, PROVIDER_ID)

@@ -32,8 +32,11 @@ import com.neochat.app.data.NeoChatDatabase
 import com.neochat.app.data.PrefsKeyVault
 import com.neochat.app.data.RoomChatStore
 import com.neochat.app.data.RoomConversationExporter
+import com.neochat.app.data.RoomPromptCatalog
 import com.neochat.app.data.RoomProviderCatalog
 import com.neochat.app.data.SharedPreferencesProviderSettings
+import com.neochat.app.prompt.ClipboardText
+import com.neochat.app.prompt.PromptEnvironment
 import com.neochat.app.ui.AppRoot
 import com.neochat.app.ui.NavigationState
 import com.neochat.app.ui.theme.NeoChatTheme
@@ -215,7 +218,23 @@ private object ChatGraph {
             engine = ProtocolChatEngine(provider = { store.config }),
             provider = store,
             store = RoomChatStore(database),
+            prompts = RoomPromptCatalog(
+                assets = requireContext().assets,
+                templates = database.promptTemplates(),
+                settingsDao = database.settings(),
+            ),
+            environment = PromptEnvironment(clipboard = ClipboardText(::clipboardText)),
         )
+    }
+
+    /** 解析 `{{clipboard}}`：后台读取被系统拦下或剪贴板为空时返回 null，占位符原样留在正文里。 */
+    private fun clipboardText(): String? {
+        val manager = requireContext()
+            .getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+            ?: return null
+        val clip = manager.primaryClip ?: return null
+        if (clip.itemCount == 0) return null
+        return clip.getItemAt(0).coerceToText(requireContext())?.toString()?.takeIf { it.isNotBlank() }
     }
 
     fun install(context: Context) {
