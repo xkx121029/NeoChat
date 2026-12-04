@@ -103,7 +103,8 @@ class InvariantTest {
     fun `I8 一帧多事件顺序固定且事件不跨帧拆分`() {
         val frame = "data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"X\",\"tool_calls\":[" +
             "{\"index\":0,\"id\":\"c0\",\"function\":{\"name\":\"f0\",\"arguments\":\"a\"}}," +
-            "{\"index\":1,\"id\":\"c1\",\"function\":{\"name\":\"f1\",\"arguments\":\"b\"}}]},\"finish_reason\":null}]}\n\n"
+            "{\"index\":1,\"id\":\"c1\",\"function\":{\"name\":\"f1\",\"arguments\":\"b\"}}]}," +
+            "\"finish_reason\":null}]}\n\n"
         val whole = runSession(Sse.bytes(frame, Sse.finishOnly("tool_calls"), Sse.done()))
         val bytewise = runSession(
             Sse.bytes(frame, Sse.finishOnly("tool_calls"), Sse.done()),

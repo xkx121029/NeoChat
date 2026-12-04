@@ -80,11 +80,16 @@ internal class RawSink(private val socket: Socket) {
     }
 
     /** 从客户端方向读一个字节：返回 true 表示对端已关闭（FIN 或 RST）。 */
+    /**
+     * 连接被 RST/关闭时 read 抛 IOException，语义与"对端已关闭"完全等价，
+     * 因此不需要把异常传出去；suppress 的范围只到这一个 catch 所在的方法。
+     */
+    @Suppress("SwallowedException")
     fun awaitClientClose(timeoutMs: Int): Boolean {
         socket.soTimeout = timeoutMs
         return try {
             socket.getInputStream().read() < 0
-        } catch (e: IOException) {
+        } catch (_: IOException) {
             true
         }
     }
@@ -133,11 +138,16 @@ internal class RawHttpServer(
         worker.interrupt()
     }
 
+    /**
+     * 夹具线程：accept 抛 IOException 只发生在 close() 关掉 ServerSocket 时，是正常的收尾路径，
+     * 真实处理异常已经由下面的 compareAndSet 记进 failure。
+     */
+    @Suppress("SwallowedException")
     private fun serve() {
         while (!server.isClosed) {
             val socket = try {
                 server.accept()
-            } catch (e: IOException) {
+            } catch (_: IOException) {
                 return
             }
             try {
@@ -172,14 +182,26 @@ internal class RawHttpServer(
 
     private fun readHead(input: InputStream): String {
         val sb = StringBuilder()
-        var previous = 0
-        while (true) {
-            val b = input.read()
-            if (b < 0) break
-            sb.append(b.toChar())
-            if (b == 0x0A && previous == 0x0D && sb.length >= 4 && sb.endsWith("\r\n\r\n")) break
-            previous = b
+        var previous = -1
+        var byte = input.read()
+        while (byte >= 0) {
+            sb.append(byte.toChar())
+            if (isHeadTerminator(byte, previous, sb)) break
+            previous = byte
+            byte = input.read()
         }
         return sb.toString()
+    }
+
+    /** 头以空行结束：最后两个字节是 CRLF 且整体已经以 CRLFCRLF 收尾。 */
+    private fun isHeadTerminator(byte: Int, previous: Int, text: StringBuilder): Boolean {
+        if (byte != LF || previous != CR) return false
+        return text.length >= CRLFCRLF.length && text.endsWith(CRLFCRLF)
+    }
+
+    private companion object {
+        const val CR: Int = 0x0D
+        const val LF: Int = 0x0A
+        const val CRLFCRLF: String = "\r\n\r\n"
     }
 }

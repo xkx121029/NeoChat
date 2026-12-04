@@ -1,11 +1,5 @@
 package com.neochat.protocol.errors
 
-import com.neochat.protocol.Json
-import com.neochat.protocol.JsonValue
-import com.neochat.protocol.asObjOrNull
-import com.neochat.protocol.field
-import com.neochat.protocol.stringOrNull
-
 /**
  * Anthropic 与 Gemini 的错误映射（errors.md §5.3 / §5.4）。
  *
@@ -23,9 +17,9 @@ public object ProviderErrorMapper {
         body: String,
         facts: ProviderFacts = ProviderFacts(),
     ): ErrorObject {
-        val failure = failureOf(body)
+        val failure = Failure.parse(body)
         return ErrorMapper.build(
-            code = anthropicCode(status, failure),
+            code = ProviderErrorCodes.anthropic(status, failure),
             facts = facts,
             httpStatus = status,
             providerCode = failure.type ?: failure.code,
@@ -37,9 +31,9 @@ public object ProviderErrorMapper {
 
     /** 流内 `event: error`：无 HTTP 状态（不能凭空写 200）。 */
     public fun anthropicStreamError(payload: String, facts: ProviderFacts): ErrorObject {
-        val failure = failureOf(payload)
+        val failure = Failure.parse(payload)
         return ErrorMapper.build(
-            code = anthropicCode(null, failure),
+            code = ProviderErrorCodes.anthropic(null, failure),
             facts = facts,
             providerCode = failure.type ?: failure.code,
             raw = payload,
@@ -53,9 +47,9 @@ public object ProviderErrorMapper {
         body: String,
         facts: ProviderFacts = ProviderFacts(),
     ): ErrorObject {
-        val failure = failureOf(body)
+        val failure = Failure.parse(body)
         return ErrorMapper.build(
-            code = geminiCode(status, failure),
+            code = ProviderErrorCodes.gemini(status, failure),
             facts = facts,
             httpStatus = status,
             providerCode = failure.status,
@@ -67,9 +61,9 @@ public object ProviderErrorMapper {
 
     /** 流内错误对象（`{"error":{...}}`）：按 `error.status` 这个 gRPC 状态名分类。 */
     public fun geminiStreamError(payload: String, facts: ProviderFacts): ErrorObject {
-        val failure = failureOf(payload)
+        val failure = Failure.parse(payload)
         return ErrorMapper.build(
-            code = geminiStreamCode(failure),
+            code = ProviderErrorCodes.geminiStream(failure),
             facts = facts,
             providerCode = failure.status,
             raw = payload,
@@ -85,86 +79,6 @@ public object ProviderErrorMapper {
 
     public fun parseInvalid(facts: ProviderFacts, raw: String? = null): ErrorObject =
         ErrorMapper.parseInvalid(facts, raw)
-
-    private fun anthropicCode(status: Int?, failure: Failure): ErrorCode = when {
-        failure.type == "authentication_error" || failure.type == "permission_error" -> ErrorCode.AUTH_INVALID_KEY
-        failure.type == "rate_limit_error" -> ErrorCode.RATE_LIMITED
-        failure.type == "insufficient_quota" || status == 402 -> ErrorCode.AUTH_INSUFFICIENT_QUOTA
-        failure.type == "invalid_request_error" && failure.mentions("prompt is too long") -> ErrorCode.CONTEXT_OVERFLOW
-        failure.type == "invalid_request_error" -> ErrorCode.PARAM_INVALID
-        failure.type == "overloaded_error" -> ErrorCode.SERVER_OVERLOADED
-        failure.type == "api_error" -> ErrorCode.SERVER_ERROR
-        failure.type == "request_too_large" -> ErrorCode.CONTEXT_OVERFLOW
-        failure.type == "not_found_error" -> ErrorCode.MODEL_NOT_FOUND
-        status == 401 -> ErrorCode.AUTH_INVALID_KEY
-        status == 403 -> ErrorCode.AUTH_INVALID_KEY
-        status == 404 -> ErrorCode.MODEL_NOT_FOUND
-        status == 402 -> ErrorCode.AUTH_INSUFFICIENT_QUOTA
-        status == 429 -> ErrorCode.RATE_LIMITED
-        status == 500 || status == 502 || status == 503 || status == 504 -> ErrorCode.SERVER_ERROR
-        status == 529 -> ErrorCode.SERVER_OVERLOADED
-        status == 400 || status == 413 -> ErrorCode.PARAM_INVALID
-        else -> ErrorCode.UNKNOWN_PROVIDER_ERROR
-    }
-
-    private fun geminiCode(status: Int, failure: Failure): ErrorCode = when {
-        status == 400 && (failure.mentions("api_key_invalid") || failure.mentions("api key not valid")) ->
-            ErrorCode.AUTH_INVALID_KEY
-        status == 400 && (failure.mentions("token count") || failure.mentions("too long")) ->
-            ErrorCode.CONTEXT_OVERFLOW
-        status == 400 -> ErrorCode.PARAM_INVALID
-        status == 403 -> ErrorCode.AUTH_INVALID_KEY
-        status == 404 -> ErrorCode.MODEL_NOT_FOUND
-        status == 429 -> ErrorCode.RATE_LIMITED
-        status == 500 || status == 503 -> ErrorCode.SERVER_ERROR
-        status == 402 || failure.mentions("billing") -> ErrorCode.AUTH_INSUFFICIENT_QUOTA
-        else -> ErrorCode.UNKNOWN_PROVIDER_ERROR
-    }
-
-    private fun geminiStreamCode(failure: Failure): ErrorCode = when {
-        failure.mentions("api_key_invalid") || failure.mentions("api key not valid") -> ErrorCode.AUTH_INVALID_KEY
-        failure.status == "RESOURCE_EXHAUSTED" -> ErrorCode.RATE_LIMITED
-        failure.status == "INVALID_ARGUMENT" &&
-            (failure.mentions("token count") || failure.mentions("too long")) -> ErrorCode.CONTEXT_OVERFLOW
-        failure.status == "INVALID_ARGUMENT" || failure.status == "FAILED_PRECONDITION" -> ErrorCode.PARAM_INVALID
-        failure.status == "PERMISSION_DENIED" || failure.status == "UNAUTHENTICATED" -> ErrorCode.AUTH_INVALID_KEY
-        failure.status == "NOT_FOUND" -> ErrorCode.MODEL_NOT_FOUND
-        failure.status == "INTERNAL" || failure.status == "UNAVAILABLE" || failure.status == "DEADLINE_EXCEEDED" ->
-            ErrorCode.SERVER_ERROR
-        failure.mentions("billing") -> ErrorCode.AUTH_INSUFFICIENT_QUOTA
-        else -> ErrorCode.UNKNOWN_PROVIDER_ERROR
-    }
-
-    /** `error.type`（Anthropic）/ `error.status`（Gemini）与错误原文。 */
-    private class Failure(
-        val type: String?,
-        val status: String?,
-        val code: String?,
-        val message: String?,
-    ) {
-
-        private val haystack: String = listOfNotNull(type, status, code, message).joinToString(" ").lowercase()
-
-        fun mentions(needle: String): Boolean = haystack.contains(needle)
-    }
-
-    private fun failureOf(body: String): Failure {
-        val root = runCatching { Json.parse(body) }.getOrNull()?.asObjOrNull()
-        val node = root?.field("error")?.asObjOrNull() ?: root
-        return Failure(
-            type = node?.field("type")?.stringOrNull(),
-            status = node?.field("status")?.stringOrNull(),
-            code = node?.field("code")?.let { textOf(it) },
-            message = node?.field("message")?.stringOrNull(),
-        )
-    }
-
-    private fun textOf(value: JsonValue): String? = when (value) {
-        is JsonValue.Str -> value.value
-        is JsonValue.Num -> value.raw
-        is JsonValue.Bool -> value.value.toString()
-        else -> null
-    }
 
     private fun header(headers: Map<String, String>, name: String): String? =
         headers.entries.firstOrNull { it.key.equals(name, ignoreCase = true) }?.value

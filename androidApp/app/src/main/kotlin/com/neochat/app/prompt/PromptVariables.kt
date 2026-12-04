@@ -59,6 +59,8 @@ public object PromptClock {
     private val dateFormat: DateTimeFormatter = DateTimeFormatter.ISO_LOCAL_DATE
     private val timeFormat: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
 
+    // 六个参数是采样点的六个维度，正对应 PromptVariableValues 的六项，包对象只是换写法
+    @Suppress("LongParameterList")
     public fun values(
         now: Long,
         zone: ZoneId,
@@ -91,8 +93,7 @@ public object PromptVariables {
         var cursor = 0
         while (cursor < body.length) {
             val start = body.indexOf(OPEN, cursor)
-            if (start < 0) break
-            val end = body.indexOf(CLOSE, start + OPEN.length)
+            val end = if (start < 0) -1 else body.indexOf(CLOSE, start + OPEN.length)
             if (end < 0) break
             PromptVariable.of(body.substring(start + OPEN.length, end).trim())?.let { found += it }
             cursor = end + CLOSE.length
@@ -107,11 +108,7 @@ public object PromptVariables {
         var cursor: Int = 0
         while (cursor < body.length) {
             val start = body.indexOf(OPEN, cursor)
-            if (start < 0) {
-                out.append(body, cursor, body.length)
-                break
-            }
-            val end = body.indexOf(CLOSE, start + OPEN.length)
+            val end = if (start < 0) -1 else body.indexOf(CLOSE, start + OPEN.length)
             if (end < 0) {
                 out.append(body, cursor, body.length)
                 break

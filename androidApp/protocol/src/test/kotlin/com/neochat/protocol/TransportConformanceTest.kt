@@ -30,7 +30,9 @@ class TransportConformanceTest {
 
     private fun client(): SseStreamClient = SseStreamClient().also { clients.add(it) }
 
-    private fun server(handler: (com.neochat.protocol.support.RawRequest, com.neochat.protocol.support.RawSink) -> Unit) =
+    private fun server(
+        handler: (com.neochat.protocol.support.RawRequest, com.neochat.protocol.support.RawSink) -> Unit,
+    ) =
         RawHttpServer(handler).also { servers.add(it) }
 
     private fun spec(url: String): HttpRequestSpec = HttpRequestSpec(
@@ -107,7 +109,9 @@ class TransportConformanceTest {
     fun `FRAME-013b 截断的 gzip 流报 NET_CONNECTION_RESET`() {
         val plain = Sse.bytes(Sse.content("压缩正文", finishReason = "stop"), Sse.done())
         val truncated = gzip(plain).copyOfRange(0, 20)
-        val server = server { _, sink -> sink.fixedBody(200, "text/event-stream", truncated, mapOf("Content-Encoding" to "gzip")) }
+        val server = server { _, sink ->
+            sink.fixedBody(200, "text/event-stream", truncated, mapOf("Content-Encoding" to "gzip"))
+        }
         val events = collectEvents(server.url, timeoutMs = 5000)
         println("FRAME-013b events=${events.toJsonLines()}")
         val failed = events.filterIsInstance<StreamEvent.Failed>().singleOrNull()
@@ -122,7 +126,9 @@ class TransportConformanceTest {
         }
         val events = collectEvents(
             server.url,
-            config = StreamConfig(provider = "openai_compatible", model = "deepseek-chat", billingUrl = "https://billing.example"),
+            config = StreamConfig(
+                provider = "openai_compatible", model = "deepseek-chat", billingUrl = "https://billing.example",
+            ),
             timeoutMs = 5000,
         )
         val failed = events.filterIsInstance<StreamEvent.Failed>().single()
@@ -151,7 +157,9 @@ class TransportConformanceTest {
     @Test
     fun `ERR-002 HTTP 429 insufficient_quota 映射为 AUTH_INSUFFICIENT_QUOTA 且含 top_up`() {
         val server = server { _, sink ->
-            sink.jsonError(429, "{\"error\":{\"code\":\"insufficient_quota\",\"message\":\"You exceeded your current quota\"}}")
+            val body = "{\"error\":{\"code\":\"insufficient_quota\"," +
+                "\"message\":\"You exceeded your current quota\"}}"
+            sink.jsonError(429, body)
         }
         val events = collectEvents(
             server.url,
@@ -200,7 +208,9 @@ class TransportConformanceTest {
     @Test
     fun `ERR-004 HTTP 404 且 message 含 model 映射为 MODEL_NOT_FOUND`() {
         val server = server { _, sink ->
-            sink.jsonError(404, "{\"error\":{\"message\":\"The model gpt-x does not exist\",\"code\":\"model_not_found\"}}")
+            val body = "{\"error\":{\"message\":\"The model gpt-x does not exist\"," +
+                "\"code\":\"model_not_found\"}}"
+            sink.jsonError(404, body)
         }
         val events = collectEvents(server.url, timeoutMs = 5000)
         val error = events.filterIsInstance<StreamEvent.Failed>().single().error
@@ -269,6 +279,11 @@ class TransportConformanceTest {
         assertEquals("ok", events.filterIsInstance<StreamEvent.Delta>().joinToString("") { it.text })
     }
 
+    /**
+     * 夹具写端在被取消后必然收到写失败异常；这里只关心"连接确实被对端关掉"这一件事，
+     * 异常对象本身没有可断言的信息，所以只放行这一个用例内的吞异常。
+     */
+    @Suppress("SwallowedException")
     @Test
     fun `取消关闭底层连接并补 done aborted_user`() {
         val totalChunks = 200

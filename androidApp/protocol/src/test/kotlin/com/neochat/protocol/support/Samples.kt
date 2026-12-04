@@ -112,9 +112,11 @@ internal fun quote(text: String): String = Json.write(JsonValue.Str(text))
 
 internal object Sse {
 
+    private const val DONE_FRAME: String = "data: [DONE]\n\n"
+
     fun frame(json: String): String = "data: $json\n\n"
 
-    fun done(): String = "data: [DONE]\n\n"
+    fun done(): String = DONE_FRAME
 
     fun comment(text: String): String = ": $text\n\n"
 
@@ -154,7 +156,8 @@ internal object Sse {
         val details = cached?.let { ",\"prompt_tokens_details\":{\"cached_tokens\":$it}" } ?: ""
         val totalField = total?.let { ",\"total_tokens\":$it" } ?: ""
         return frame(
-            "{\"choices\":[],\"usage\":{\"prompt_tokens\":$prompt,\"completion_tokens\":$completion$totalField$details}}",
+            "{\"choices\":[],\"usage\":{\"prompt_tokens\":$prompt," +
+                "\"completion_tokens\":$completion$totalField$details}}",
         )
     }
 

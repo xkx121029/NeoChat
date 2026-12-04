@@ -57,6 +57,8 @@ import kotlinx.coroutines.launch
  * 贴底跟随交给 [ScrollFollow]：流式内容变高不算"用户上滚"，只有位置上移才解除跟随并
  * 露出 Y09 的"回到底部"。
  */
+// 列表组合根：LazyColumn、错误条与长按菜单在同一作用域，分开会割裂滚动与焦点处理
+@Suppress("LongMethod")
 @Composable
 public fun MessageList(
     messages: List<ChatMessageUi>,

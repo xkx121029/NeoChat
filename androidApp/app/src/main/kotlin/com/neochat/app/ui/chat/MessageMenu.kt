@@ -44,6 +44,8 @@ import com.neochat.app.ui.theme.Stroke
  * 用 `ModalBottomSheet`（ST40 顶角 28、左右 gutter 20），把手按 ST41 画；工具条本身
  * 不做模糊（§1.5 只有 chrome / sheet 真做模糊，这里用不透明页面底兜底）。
  */
+// 菜单项与回调一一对应，收成对象会让 Compose 稳定性变差（对象每次重组都是新实例）
+@Suppress("LongParameterList")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun MessageMenu(

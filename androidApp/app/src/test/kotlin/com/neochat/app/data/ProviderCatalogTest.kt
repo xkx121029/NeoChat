@@ -81,9 +81,13 @@ class ProviderCatalogTest {
     @Test
     fun `切换模型改的是下一轮请求用的连接参数`(): Unit = runBlocking {
         tick()
-        val openai = catalog.addProvider("OpenAI", ProviderProtocol.OPENAI_CHAT, "https://api.openai.com/v1", "sk-openai")
+        val openai = catalog.addProvider(
+            "OpenAI", ProviderProtocol.OPENAI_CHAT, "https://api.openai.com/v1", "sk-openai",
+        )
         tick()
-        val local = catalog.addProvider("Local", ProviderProtocol.OPENAI_COMPATIBLE, "http://127.0.0.1:8080/v1", "sk-local")
+        val local = catalog.addProvider(
+            "Local", ProviderProtocol.OPENAI_COMPATIBLE, "http://127.0.0.1:8080/v1", "sk-local",
+        )
         tick()
         catalog.addModel(openai, "gpt-small", "GPT Small")
         tick()
@@ -133,7 +137,9 @@ class ProviderCatalogTest {
     @Test
     fun `改 provider 时留空密钥表示不覆盖已存的那把`(): Unit = runBlocking {
         tick()
-        val provider = catalog.addProvider("OpenAI", ProviderProtocol.OPENAI_CHAT, "https://api.openai.com/v1", "sk-original")
+        val provider = catalog.addProvider(
+            "OpenAI", ProviderProtocol.OPENAI_CHAT, "https://api.openai.com/v1", "sk-original",
+        )
         tick()
         catalog.addModel(provider, "gpt-4o", "GPT-4o")
 
@@ -141,7 +147,9 @@ class ProviderCatalogTest {
         assertEquals("sk-original", catalog.activeConfig()?.apiKey)
         assertEquals("https://api.openai.com/v2", catalog.activeConfig()?.baseUrl)
 
-        catalog.updateProvider(provider, "OpenAI 改名", ProviderProtocol.OPENAI_CHAT, "https://api.openai.com/v2", "sk-rotated")
+        catalog.updateProvider(
+            provider, "OpenAI 改名", ProviderProtocol.OPENAI_CHAT, "https://api.openai.com/v2", "sk-rotated",
+        )
         assertEquals("sk-rotated", catalog.activeConfig()?.apiKey)
         assertEquals(1, vault.keys.size)
     }

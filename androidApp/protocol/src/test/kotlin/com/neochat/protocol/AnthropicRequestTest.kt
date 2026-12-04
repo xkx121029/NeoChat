@@ -25,14 +25,13 @@ class AnthropicRequestTest {
 
     private val image = AttachmentBytes(mime = "image/png", base64 = "iVBORw0KGgo=")
 
-    private fun bodyJson(request: ChatRequest): String =
-        Json.write(AnthropicChatRequestBuilder.body(request, provider) { image })
-
     @Test
     fun `endpoint 与头：x-api-key、anthropic-version、beta`() {
         println("ANT endpoint=${AnthropicChatRequestBuilder.endpoint(provider)}")
         assertEquals("https://api.anthropic.com/v1/messages", AnthropicChatRequestBuilder.endpoint(provider))
-        val withSuffix = provider.copy(baseUrl = "https://gw.example.com/v1/messages", extraQuery = mapOf("beta" to "1"))
+        val withSuffix = provider.copy(
+            baseUrl = "https://gw.example.com/v1/messages", extraQuery = mapOf("beta" to "1"),
+        )
         assertEquals("https://gw.example.com/v1/messages?beta=1", AnthropicChatRequestBuilder.endpoint(withSuffix))
         val headers = AnthropicChatRequestBuilder.headers(provider.copy(betas = listOf("prompt-caching-2024-07-31")))
         println("ANT headers=$headers")
@@ -112,7 +111,7 @@ class AnthropicRequestTest {
             reasoning = Reasoning(mode = "effort", effort = "high"),
         )
         val built = AnthropicChatRequestBuilder.build(request, provider) { image }
-        val body = Json.write(built.spec.body.toString(Charsets.UTF_8))
+        val body = built.spec.body.toString(Charsets.UTF_8)
         println("ANT thinking body=$body")
         println("ANT thinking notices=${built.notices}")
         assertTrue(body.contains("\"temperature\":1"))
@@ -161,7 +160,8 @@ class AnthropicRequestTest {
         assertEquals("{\"type\":\"auto\"}", Json.write(auto.field("tool_choice")!!))
         assertEquals("{\"type\":\"any\"}", Json.write(required.field("tool_choice")!!))
         assertEquals("{\"type\":\"tool\",\"name\":\"search\"}", Json.write(named.field("tool_choice")!!))
-        assertEquals("search", ((auto.field("tools") as JsonValue.Arr).items[0] as JsonValue.Obj).field("name").toStringOf())
+        val toolName = ((auto.field("tools") as JsonValue.Arr).items[0] as JsonValue.Obj).field("name").toStringOf()
+        assertEquals("search", toolName)
     }
 
     @Test

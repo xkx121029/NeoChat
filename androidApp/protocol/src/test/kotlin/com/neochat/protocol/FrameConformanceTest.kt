@@ -162,7 +162,8 @@ class FrameConformanceTest {
         }
         session.endOfStream()
         val deltas = session.events().filterIsInstance<StreamEvent.Delta>()
-        println("FRAME-009 deltas=${deltas.size} textLength=${deltas.sumOf { it.text.length }} payloadBytes=${bytes.size}")
+        val textLength = deltas.sumOf { it.text.length }
+        println("FRAME-009 deltas=${deltas.size} textLength=$textLength payloadBytes=${bytes.size}")
         assertEquals(1, deltas.size)
         assertEquals(payload.length, deltas.single().text.length)
         assertTrue(session.events().none { it is StreamEvent.Failed })

@@ -60,6 +60,8 @@ import kotlinx.coroutines.withContext
  * 历史会话不占整页：左滑或点顶栏左键拉出 [ConversationDrawer]，选中就在原地换会话。
  * 这里只做"把意图转给 ViewModel + 把状态画出来"，没有任何请求逻辑。
  */
+// 整屏组合根：顶栏/列表/输入器共享同一 recomposition 作用域与状态读点，拆开只是把读点变成参数
+@Suppress("LongMethod", "CyclomaticComplexMethod")
 @Composable
 public fun ChatScreen(
     viewModel: ChatViewModel,
@@ -281,6 +283,8 @@ public fun ChatScreen(
 }
 
 /** 一屏三块：顶栏、内容区、输入栏；内容区在空态与消息列表之间二选一。 */
+// 组合函数的参数就是它的 UI 契约，预览与入口可达性测试按它调用
+@Suppress("LongParameterList")
 @Composable
 private fun ChatFrame(
     state: ChatUiState,

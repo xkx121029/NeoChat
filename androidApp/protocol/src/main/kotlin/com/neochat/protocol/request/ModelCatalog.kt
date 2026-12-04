@@ -29,9 +29,11 @@ public object ModelCatalog {
 
     private const val GEMINI_NAME_PREFIX: String = "models/"
 
-    public fun anthropicEndpoint(provider: AnthropicProvider): String =
-        withQuery(provider.baseUrl.trimEnd('/').let { if (it.endsWith(ANTHROPIC_MODELS)) it else it + ANTHROPIC_MODELS },
-            provider.extraQuery + ("limit" to "1000"))
+    public fun anthropicEndpoint(provider: AnthropicProvider): String {
+        val base = provider.baseUrl.trimEnd('/')
+        val path = if (base.endsWith(ANTHROPIC_MODELS)) base else base + ANTHROPIC_MODELS
+        return withQuery(path, provider.extraQuery + ("limit" to "1000"))
+    }
 
     public fun geminiEndpoint(provider: GeminiProvider): String =
         withQuery(provider.baseUrl.trimEnd('/') + ANTHROPIC_MODELS, provider.extraQuery + ("pageSize" to "1000"))

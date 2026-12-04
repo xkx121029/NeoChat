@@ -58,7 +58,8 @@ class ProviderErrorMappingTest {
         }
         val tooLong = "{\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\"," +
             "\"message\":\"prompt is too long: 210000 tokens\"}}"
-        assertEquals(ErrorCode.CONTEXT_OVERFLOW, ProviderErrorMapper.anthropicHttp(400, emptyMap(), tooLong, facts).code)
+        val mapped = ProviderErrorMapper.anthropicHttp(400, emptyMap(), tooLong, facts)
+        assertEquals(ErrorCode.CONTEXT_OVERFLOW, mapped.code)
         val param = "{\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"bad param\"}}"
         assertEquals(ErrorCode.PARAM_INVALID, ProviderErrorMapper.anthropicHttp(400, emptyMap(), param, facts).code)
     }

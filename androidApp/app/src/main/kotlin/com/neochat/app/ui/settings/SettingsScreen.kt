@@ -74,6 +74,8 @@ import com.neochat.app.ui.theme.neoStyle
  * 每一项都落到 `provider` / `model` / `app_setting`，没有只改内存的开关：
  * 外观改完立刻重组主题，模型改完顶栏胶囊与下一轮请求一起变。
  */
+// 设置页组合根：六个分区共享同一 controller 读点，拆开会让读点与生命周期错位
+@Suppress("LongMethod", "CyclomaticComplexMethod", "LongParameterList")
 @Composable
 public fun SettingsScreen(
     controller: SettingsController,
@@ -331,6 +333,8 @@ private fun SectionHint(text: String) {
     )
 }
 
+// provider 卡片的七个回调对应七种行内操作，收成对象只是搬运
+@Suppress("LongMethod", "LongParameterList")
 @Composable
 private fun ProviderCard(
     provider: ProviderEntry,
@@ -540,6 +544,8 @@ private fun IconKey(icon: Int, description: String, onClick: () -> Unit) {
     }
 }
 
+// 通用确认框的最小契约：标题/正文/按钮文案/危险级别/两个动作
+@Suppress("LongParameterList")
 @Composable
 private fun ConfirmDialog(
     title: String,
@@ -592,6 +598,8 @@ private class ProviderDraft(
         get() = name.isNotBlank() && baseUrl.isNotBlank() && (id != null || apiKey.isNotBlank())
 }
 
+// 编辑表单分段太多，拆开要往下传同一份 draft，反而更容易漏更新
+@Suppress("LongMethod")
 @Composable
 private fun ProviderEditor(draft: ProviderDraft, onDismiss: () -> Unit, onSave: () -> Unit) {
     var protocolOpen by remember { mutableStateOf(false) }

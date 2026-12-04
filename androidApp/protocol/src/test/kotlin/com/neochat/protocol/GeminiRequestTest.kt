@@ -134,7 +134,9 @@ class GeminiRequestTest {
         val body = GeminiChatRequestBuilder.body(
             ChatRequest(
                 model = "m",
-                sampling = Sampling(temperature = 0.2, topP = 0.9, maxOutputTokens = 256, stop = listOf("END"), seed = 7),
+                sampling = Sampling(
+                    temperature = 0.2, topP = 0.9, maxOutputTokens = 256, stop = listOf("END"), seed = 7,
+                ),
                 responseFormat = ResponseFormat.JsonSchema("reply", "{\"type\":\"object\"}"),
             ),
             provider,

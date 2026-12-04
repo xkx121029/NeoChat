@@ -44,17 +44,33 @@ internal class AnthropicStreamMapper(
             ?: throw JsonParseException("anthropic payload is not a JSON object")
         val type = root.field("type")?.stringOrNull()
         val header = event?.takeIf { it.isNotEmpty() }
-        if (header != null && type != null && header != type) trace.count("anthropic_event_type_conflict")
-        when (type ?: header) {
+        reportTypeConflict(header, type)
+        dispatchMessage(type ?: header, root, data)
+    }
+
+    /** `event:` 行与 payload 的 `type` 必须一致；不一致只计数，仍按 payload 处理。 */
+    private fun reportTypeConflict(header: String?, type: String?) {
+        if (header == null || type == null || header == type) return
+        trace.count("anthropic_event_type_conflict")
+    }
+
+    private fun dispatchMessage(type: String?, root: JsonValue.Obj, data: String) {
+        when (type) {
             "message_start" -> onMessageStart(root)
-            "content_block_start" -> onBlockStart(root)
-            "content_block_delta" -> onBlockDelta(root)
-            "content_block_stop" -> onBlockStop(root)
             "message_delta" -> onMessageDelta(root)
             "message_stop" -> finish()
             "ping" -> Unit
             "error" -> emitter.failed(ProviderErrorMapper.anthropicStreamError(data, config.facts()))
             null -> trace.count("anthropic_event_type_missing")
+            else -> dispatchBlock(type, root)
+        }
+    }
+
+    private fun dispatchBlock(type: String, root: JsonValue.Obj) {
+        when (type) {
+            "content_block_start" -> onBlockStart(root)
+            "content_block_delta" -> onBlockDelta(root)
+            "content_block_stop" -> onBlockStop(root)
             else -> {
                 trace.count("anthropic_event_ignored")
                 trace.count("anthropic_event_ignored_$type")

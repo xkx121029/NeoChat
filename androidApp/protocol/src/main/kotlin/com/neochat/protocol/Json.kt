@@ -224,19 +224,25 @@ public object Json {
         private fun parseNumber(): JsonValue.Num {
             val start = index
             if (peek() == '-') index++
-            while (index < text.length && text[index].isDigit()) index++
-            if (index < text.length && text[index] == '.') {
+            consumeDigits()
+            if (peekOrNull() == '.') {
                 index++
-                while (index < text.length && text[index].isDigit()) index++
+                consumeDigits()
             }
-            if (index < text.length && (text[index] == 'e' || text[index] == 'E')) {
+            if (peekOrNull()?.lowercaseChar() == 'e') {
                 index++
-                if (index < text.length && (text[index] == '+' || text[index] == '-')) index++
-                while (index < text.length && text[index].isDigit()) index++
+                if (peekOrNull() == '+' || peekOrNull() == '-') index++
+                consumeDigits()
             }
             if (start == index) throw JsonParseException("number expected at $start")
             return JsonValue.Num(text.substring(start, index))
         }
+
+        private fun consumeDigits() {
+            while (index < text.length && text[index].isDigit()) index++
+        }
+
+        private fun peekOrNull(): Char? = text.getOrNull(index)
 
         private fun parseLiteral(literal: String, value: JsonValue): JsonValue {
             if (!text.startsWith(literal, index)) throw JsonParseException("literal $literal expected at $index")
@@ -245,9 +251,7 @@ public object Json {
         }
 
         private fun skipWhitespace() {
-            while (index < text.length && text[index].let { it == ' ' || it == '\t' || it == '\n' || it == '\r' }) {
-                index++
-            }
+            while (index < text.length && text[index] in " \t\n\r") index++
         }
 
         private fun peek(): Char {

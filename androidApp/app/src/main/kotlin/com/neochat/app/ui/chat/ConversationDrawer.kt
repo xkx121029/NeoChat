@@ -49,37 +49,14 @@ import com.neochat.app.ui.theme.Space
 import com.neochat.app.ui.theme.Stroke
 import com.neochat.app.ui.theme.TypeScale
 import com.neochat.app.ui.theme.neoStyle
-import java.time.Instant
-import java.time.ZoneId
-
-/** 列表时间戳的四档显示（今天 / 昨天 / 今年 / 更早），与 Windows 端同一分档。 */
-internal sealed interface ConversationTime {
-
-    data class Today(val hour: Int, val minute: Int) : ConversationTime
-    data object Yesterday : ConversationTime
-    data class SameYear(val month: Int, val day: Int) : ConversationTime
-    data class Older(val year: Int, val month: Int, val day: Int) : ConversationTime
-
-    companion object {
-        fun of(at: Long, now: Long, zone: ZoneId = ZoneId.systemDefault()): ConversationTime {
-            val moment = Instant.ofEpochMilli(at).atZone(zone)
-            val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
-            val day = moment.toLocalDate()
-            return when {
-                day == today -> Today(moment.hour, moment.minute)
-                day == today.minusDays(1) -> Yesterday
-                day.year == today.year -> SameYear(day.monthValue, day.dayOfMonth)
-                else -> Older(day.year, day.monthValue, day.dayOfMonth)
-            }
-        }
-    }
-}
 
 /**
  * 左侧栏内容：新建对话、未归档会话、可展开的已归档分组、底部设置入口。
  *
  * 会话切换只是把新的会话 id 交给 ViewModel 就地重绘，不跳页面、不新建 Activity。
  */
+// 抽屉组合根：会话列表/归档分组/底部入口在同一作用域内，参数是屏幕层的状态提升结果
+@Suppress("LongMethod", "LongParameterList")
 @Composable
 internal fun ConversationDrawer(
     conversations: List<ConversationSummary>,
@@ -263,6 +240,8 @@ private fun ArchivedHeader(count: Int, expanded: Boolean, onClick: () -> Unit) {
     }
 }
 
+// 行内四个回调决定点击/删除/归档行为，收成对象只是把同名参数搬到别处
+@Suppress("LongMethod", "LongParameterList")
 @Composable
 private fun DrawerConversationRow(
     summary: ConversationSummary,

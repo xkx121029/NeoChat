@@ -180,9 +180,11 @@ class OpenAiConformanceTest {
 
     @Test
     fun `OAI-011 单帧同时含 content 与两个 tool_calls 时按固定顺序产 3 个事件`() {
-        val frame = "data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"同时\",\"tool_calls\":[" +
-            "{\"index\":0,\"id\":\"call_0\",\"type\":\"function\",\"function\":{\"name\":\"f0\",\"arguments\":\"{\"}}," +
-            "{\"index\":1,\"id\":\"call_1\",\"type\":\"function\",\"function\":{\"name\":\"f1\",\"arguments\":\"[\"}}]}," +
+        val call0 = "{\"index\":0,\"id\":\"call_0\",\"type\":\"function\"," +
+            "\"function\":{\"name\":\"f0\",\"arguments\":\"{\"}}"
+        val call1 = "{\"index\":1,\"id\":\"call_1\",\"type\":\"function\"," +
+            "\"function\":{\"name\":\"f1\",\"arguments\":\"[\"}}"
+        val frame = "data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"同时\",\"tool_calls\":[$call0,$call1]}," +
             "\"finish_reason\":null}]}\n\n"
         val result = runSession(Sse.bytes(frame, Sse.finishOnly("tool_calls"), Sse.done()))
         println("OAI-011 events=${result.lines}")

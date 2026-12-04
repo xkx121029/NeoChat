@@ -47,12 +47,20 @@ internal data class ProviderErrorInfo(
  * errors.md §5.1 的 OpenAI 系映射，外加 §2.3 的"HTTP 200 但 body 是 JSON 错误对象"。
  * 只做映射与脱敏，不做任何重试决策。
  */
+    /**
+     * 这个对象是「一个 provider 家族」的错误映射门面：HTTP、流内错误、body-only 三种入口
+     * 共享同一套脱敏与构造逻辑，拆成多个对象只会把 [ErrorMapper.build] 的调用点散开。
+     * 抑制范围仅此对象，规则本身在其余模块照常生效。
+     */
+    @Suppress("TooManyFunctions")
 public object ErrorMapper {
 
     private const val MAX_RETRY_AFTER_MS: Long = 30_000L
     private const val MAX_BODY_CHARS: Int = 65_536
 
-    private val KEY_SHAPED = Regex("(sk-[A-Za-z0-9_-]{8,}|AIza[0-9A-Za-z_-]{8,}|gsk_[A-Za-z0-9]{8,}|xai-[A-Za-z0-9]{8,})")
+    private val KEY_SHAPED = Regex(
+        "(sk-[A-Za-z0-9_-]{8,}|AIza[0-9A-Za-z_-]{8,}|gsk_[A-Za-z0-9]{8,}|xai-[A-Za-z0-9]{8,})",
+    )
     private val FIELD_NAME = Regex("(?:parameter|param|value)\\s*[:' ]*\\s*'([A-Za-z0-9_.\\[\\]-]+)'")
 
     public fun fromHttp(
@@ -125,15 +133,25 @@ public object ErrorMapper {
 
     private fun classify(status: Int, info: ProviderErrorInfo): ErrorCode = when {
         status in 200..299 -> classifyBody(info) ?: ErrorCode.PARSE_SSE_INVALID
-        status == 400 || status == 422 -> classifyBadRequest(info)
-        status == 401 -> ErrorCode.AUTH_INVALID_KEY
-        status == 402 -> ErrorCode.AUTH_INSUFFICIENT_QUOTA
-        status == 403 -> if (info.mentions("country", "region")) ErrorCode.CONTENT_FILTERED else ErrorCode.AUTH_INVALID_KEY
-        status == 404 -> if (info.mentions("model")) ErrorCode.MODEL_NOT_FOUND else ErrorCode.ENDPOINT_NOT_FOUND
-        status == 413 -> ErrorCode.CONTEXT_OVERFLOW
-        status == 429 -> if (info.mentionsQuota()) ErrorCode.AUTH_INSUFFICIENT_QUOTA else ErrorCode.RATE_LIMITED
-        status == 500 || status == 502 || status == 503 || status == 504 -> ErrorCode.SERVER_ERROR
-        status == 529 -> ErrorCode.SERVER_OVERLOADED
+        status in 400..499 -> classifyClient(status, info)
+        else -> classifyServer(status, info)
+    }
+
+    /** 4xx 里只有 400/403/404/429 要读 body 再细分，其余是状态码直出。 */
+    private fun classifyClient(status: Int, info: ProviderErrorInfo): ErrorCode = when (status) {
+        400, 422 -> classifyBadRequest(info)
+        401 -> ErrorCode.AUTH_INVALID_KEY
+        402 -> ErrorCode.AUTH_INSUFFICIENT_QUOTA
+        403 -> if (info.mentions("country", "region")) ErrorCode.CONTENT_FILTERED else ErrorCode.AUTH_INVALID_KEY
+        404 -> if (info.mentions("model")) ErrorCode.MODEL_NOT_FOUND else ErrorCode.ENDPOINT_NOT_FOUND
+        413 -> ErrorCode.CONTEXT_OVERFLOW
+        429 -> if (info.mentionsQuota()) ErrorCode.AUTH_INSUFFICIENT_QUOTA else ErrorCode.RATE_LIMITED
+        else -> classifyBody(info) ?: ErrorCode.UNKNOWN_PROVIDER_ERROR
+    }
+
+    private fun classifyServer(status: Int, info: ProviderErrorInfo): ErrorCode = when (status) {
+        500, 502, 503, 504 -> ErrorCode.SERVER_ERROR
+        529 -> ErrorCode.SERVER_OVERLOADED
         else -> classifyBody(info) ?: ErrorCode.UNKNOWN_PROVIDER_ERROR
     }
 
@@ -172,6 +190,11 @@ public object ErrorMapper {
         }
     }
 
+    /**
+     * 内部工厂：参数与 [ErrorObject] 的字段一一对应，中间包一层参数对象只是把同样的九个数
+     * 换个地方写，且会让调用点看不出"这次没给 requestId"这类省略。抑制范围仅此函数。
+     */
+    @Suppress("LongParameterList")
     internal fun build(
         code: ErrorCode,
         facts: ProviderFacts,

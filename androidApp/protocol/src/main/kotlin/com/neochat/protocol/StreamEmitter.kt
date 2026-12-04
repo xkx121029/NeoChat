@@ -40,19 +40,22 @@ public class StreamEmitter(
 
     public fun toolCallDelta(index: Int, id: String?, name: String?, args: String?) {
         if (terminated || closed.contains(index)) return
-        val firstFragment = !opened.contains(index)
-        if (firstFragment) {
-            opened.add(index)
-        } else {
-            if (id != null) trace.count("tool_call_id_repeated")
-            if (name != null) trace.count("tool_call_name_repeated")
-        }
-        if (firstFragment && name == null) trace.count("tool_delta_missing_name")
+        val firstFragment = opened.add(index)
+        traceFragment(firstFragment, id, name)
+        if (firstFragment.not() && args == null) return
         val emitId = if (firstFragment) id ?: "call_$index" else null
-        val emitName = if (firstFragment) name ?: "" else null
-        val emitArgs = args ?: if (firstFragment) "" else null
-        if (!firstFragment && emitArgs == null) return
-        sink(StreamEvent.ToolCallDelta(seq++, index, emitId, emitName, emitArgs))
+        val emitName = if (firstFragment) name.orEmpty() else null
+        sink(StreamEvent.ToolCallDelta(seq++, index, emitId, emitName, args ?: ""))
+    }
+
+    /** 首片缺名、后续片重复带 id/name 都只是对端实现差异，计数进 trace 不改变事件流。 */
+    private fun traceFragment(firstFragment: Boolean, id: String?, name: String?) {
+        if (firstFragment) {
+            if (name == null) trace.count("tool_delta_missing_name")
+            return
+        }
+        if (id != null) trace.count("tool_call_id_repeated")
+        if (name != null) trace.count("tool_call_name_repeated")
     }
 
     public fun toolCallEnd(index: Int) {

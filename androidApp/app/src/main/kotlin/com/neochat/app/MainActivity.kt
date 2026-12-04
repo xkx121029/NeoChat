@@ -250,9 +250,7 @@ private object ChatGraph {
     private fun clipboardText(): String? {
         val manager = requireContext()
             .getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
-            ?: return null
-        val clip = manager.primaryClip ?: return null
-        if (clip.itemCount == 0) return null
+        val clip = manager?.primaryClip?.takeIf { it.itemCount > 0 } ?: return null
         return clip.getItemAt(0).coerceToText(requireContext())?.toString()?.takeIf { it.isNotBlank() }
     }
 

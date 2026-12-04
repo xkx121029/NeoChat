@@ -22,6 +22,8 @@ import kotlinx.coroutines.flow.map
  * "当前模型"与"外观"存在 `app_setting`（`provider.active_model` / `ui.theme_mode`），
  * 前者存的是 `model.id`；指向的行被删掉时读侧自动回落到第一个可用模型。
  */
+// 实现 ProviderCatalog 与密钥库的全部用例，方法数由接口决定
+@Suppress("TooManyFunctions")
 internal class RoomProviderCatalog(
     private val db: NeoChatDatabase,
     private val vault: KeyVault,
@@ -76,6 +78,8 @@ internal class RoomProviderCatalog(
         )
     }
 
+    // catch→撤销已封装的 key→rethrow：必须覆盖任何失败，收窄类型会漏掉补偿
+    @Suppress("TooGenericExceptionCaught")
     override suspend fun addProvider(
         name: String,
         protocol: ProviderProtocol,
@@ -100,6 +104,8 @@ internal class RoomProviderCatalog(
         return id
     }
 
+    // catch→撤销新 key→rethrow：必须覆盖任何失败，收窄类型会漏掉补偿
+    @Suppress("TooGenericExceptionCaught")
     override suspend fun updateProvider(
         id: String,
         name: String,
@@ -207,17 +213,17 @@ internal class RoomProviderCatalog(
             connection.withTransaction(Transactor.SQLiteTransactionType.IMMEDIATE) { block() }
         }
 
+    /** 先按上次选中的 model id 找，找不到退回到第一个 provider 的第一个 model。 */
     private fun resolve(entries: List<ProviderEntry>, stored: String?): Selection? {
-        if (entries.isEmpty()) return null
-        if (stored != null) {
-            entries.forEach { provider ->
-                provider.models.firstOrNull { it.id == stored }?.let { return Selection(provider, it) }
+        val byStored = stored?.let { wanted ->
+            entries.firstNotNullOfOrNull { provider ->
+                provider.models.firstOrNull { it.id == wanted }?.let { Selection(provider, it) }
             }
         }
-        val fallback = entries.firstNotNullOfOrNull { provider ->
+        byStored?.let { return it }
+        return entries.firstNotNullOfOrNull { provider ->
             provider.models.firstOrNull()?.let { Selection(provider, it) }
-        } ?: return null
-        return fallback
+        }
     }
 
     private fun providerEntity(

@@ -52,6 +52,8 @@ import com.neochat.app.ui.theme.neoStyle
  * 卡间 12、选中标记 20。弹层形态用 `AlertDialog` 而不是底部弹层：ModalBottomSheet 的
  * 高度策略在本里程碑没有设计出处，对话框与现有 ProviderDialog 同一套触感（偏差已记）。
  */
+// 对话框参数是屏幕层的状态提升契约，六个参数直接对应六个状态来源
+@Suppress("LongParameterList")
 @Composable
 public fun ModelPickerDialog(
     state: ModelListState,

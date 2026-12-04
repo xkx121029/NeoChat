@@ -55,6 +55,8 @@ public enum class ThemeMode(public val wire: String) {
  * 界面只认这个接口：读是 [Flow]，写是挂起函数。实现放在 `data` 层（Room + Keystore 密钥库），
  * 单测用内存实现，不碰 Android 存储。
  */
+// 接口就是一个 provider 仓库的全部操作，方法数与领域动作一一对应，拆开只会让调用方再选一次实现
+@Suppress("TooManyFunctions")
 public interface ProviderCatalog {
 
     /** 未删除的 provider，按 `sort_order`（入库时间）排序，附带各自的模型。 */

@@ -25,6 +25,8 @@ import kotlinx.coroutines.withContext
  * 全文索引交给 [MessageIndex]：text part 的正文与它的 FTS 行永远在**同一事务**里写，
  * 软删时同一事务里清行（`v1.sql` 头部注释）。
  */
+// 实现 ChatStore 的全部用例，方法数由接口决定，不在这里增删
+@Suppress("TooManyFunctions")
 internal class RoomChatStore(
     private val db: NeoChatDatabase,
     private val now: () -> Long = System::currentTimeMillis,
@@ -166,9 +168,8 @@ internal class RoomChatStore(
                 val attachmentIds = attach(userMessageId, attachments, at)
                 // 只发了附件没打字时，标题取第一个附件的文件名——否则会话列表里是一行空标题。
                 val titleSource = userText.ifBlank { attachments.firstOrNull()?.name.orEmpty() }
-                if (conversation != null && conversation.titleAuto && conversation.title.isBlank() &&
-                    titleSource.isNotBlank()
-                ) {
+                val untitled = conversation?.let { it.titleAuto && it.title.isBlank() } == true
+                if (untitled && titleSource.isNotBlank()) {
                     db.conversations().retitleIfAuto(conversationId, titleOf(titleSource), at, Uuid7.revision())
                 }
                 val assistant = insertAssistant(conversationId, userMessageId, model, at)
@@ -410,6 +411,8 @@ private fun summaries(source: Flow<List<ConversationEntity>>): Flow<List<Convers
     }
 
 /** 一条消息行；`rev` 与 `sync_version` 为将来同步留位。 */
+// 行构造器的参数顺序＝DDL 列顺序，收成数据类会多一层无信息的映射
+@Suppress("LongParameterList")
 private fun messageRow(
     id: String,
     conversationId: String,
@@ -440,6 +443,8 @@ private fun messageRow(
     deletedAt = null,
 )
 
+// 行构造器的参数顺序＝DDL 列顺序，收成数据类会多一层无信息的映射
+@Suppress("LongParameterList")
 private fun partRow(id: String, messageId: String, partIndex: Long, kind: String, body: String, at: Long) =
     MessagePartEntity(
         id = id,

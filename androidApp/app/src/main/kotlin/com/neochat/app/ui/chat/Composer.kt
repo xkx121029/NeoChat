@@ -65,6 +65,8 @@ import com.neochat.app.ui.theme.TypeScale
  * 输入栏（§2.2）：chrome 玻璃 + 28 圆角（输入时展开为 20）、1–6 行、右下角 36 圆键。
  * 流式中圆键切到"停止"；连接中键内是圆形进度（ST11），但按下去仍然是取消（偏差见交付）。
  */
+// 输入器的回调集合就是它的公开 API，状态提升到屏幕层是刻意设计
+@Suppress("LongParameterList")
 @Composable
 public fun Composer(
     state: ChatUiState,

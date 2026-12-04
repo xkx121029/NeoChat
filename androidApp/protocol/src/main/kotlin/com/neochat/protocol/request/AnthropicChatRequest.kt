@@ -21,6 +21,11 @@ public data class AnthropicProvider(
 )
 
 /** providers.md §3.4：Anthropic Messages 请求构造。 */
+/**
+ * 每个 provider 字段一个 setter（endpoint/headers/body/thinking/工具块…），构造器是它的唯一职责；
+ * 拆成多个对象需要额外传递构建中间态，反而增加出错面。抑制范围仅此对象。
+ */
+@Suppress("TooManyFunctions")
 public object AnthropicChatRequestBuilder {
 
     private const val MESSAGES_SUFFIX: String = "/messages"
@@ -125,7 +130,9 @@ public object AnthropicChatRequestBuilder {
         val pendingToolResults = ArrayList<JsonValue>()
         fun flushToolResults() {
             if (pendingToolResults.isEmpty()) return
-            out.add(Json.obj("role" to JsonValue.Str("user"), "content" to JsonValue.Arr(ArrayList(pendingToolResults))))
+            out.add(
+                Json.obj("role" to JsonValue.Str("user"), "content" to JsonValue.Arr(ArrayList(pendingToolResults))),
+            )
             pendingToolResults.clear()
         }
         for (message in request.messages) {
@@ -134,17 +141,26 @@ public object AnthropicChatRequestBuilder {
                 continue
             }
             flushToolResults()
-            if (message.role == ChatRole.SYSTEM) continue
-            val blocks = when (message.role) {
-                ChatRole.ASSISTANT -> assistantBlocks(message)
-                else -> contentBlocks(message.parts, attachment)
-            }
-            if (blocks.isEmpty()) continue
-            val role = if (message.role == ChatRole.ASSISTANT) "assistant" else "user"
-            out.add(Json.obj("role" to JsonValue.Str(role), "content" to JsonValue.Arr(blocks)))
+            appendMessage(message, attachment, out)
         }
         flushToolResults()
         return out
+    }
+
+    /** 系统消息不进请求体；分块为空的消息也不产生空 content（providers.md §3.4）。 */
+    private fun appendMessage(
+        message: ChatMessage,
+        attachment: (String) -> AttachmentBytes,
+        out: ArrayList<JsonValue>,
+    ) {
+        if (message.role == ChatRole.SYSTEM) return
+        val blocks = when (message.role) {
+            ChatRole.ASSISTANT -> assistantBlocks(message)
+            else -> contentBlocks(message.parts, attachment)
+        }
+        if (blocks.isEmpty()) return
+        val role = if (message.role == ChatRole.ASSISTANT) "assistant" else "user"
+        out.add(Json.obj("role" to JsonValue.Str(role), "content" to JsonValue.Arr(blocks)))
     }
 
     private fun assistantBlocks(message: ChatMessage): List<JsonValue> {
@@ -255,8 +271,10 @@ public object AnthropicChatRequestBuilder {
         runCatching { Json.parse(text) }.getOrElse { JsonValue.Str(text) }
 
     /** 数字字面量规范化：整数不写成 `1.0`，保证双端请求 SHA-256 一致。 */
-    private fun num(value: Double): JsonValue =
-        JsonValue.Num(if (value == Math.floor(value) && !value.isInfinite()) value.toLong().toString() else value.toString())
+    private fun num(value: Double): JsonValue {
+        val integral = value == Math.floor(value) && !value.isInfinite()
+        return JsonValue.Num(if (integral) value.toLong().toString() else value.toString())
+    }
 
     private const val THINKING_TEMPERATURE: Double = 1.0
 

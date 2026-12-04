@@ -110,153 +110,133 @@ public object ErrorCatalog {
         public val actions: List<ErrorAction>,
     )
 
+    /** 一个 code 的固定形状；只有 actions 会随 provider 事实增删，见 [adjustActions]。 */
+    private class Shape(
+        val stage: ErrorStage,
+        val retryable: Boolean,
+        val causes: List<String>,
+        val actions: List<ErrorAction>,
+    )
+
+    private val SHAPES: Map<ErrorCode, Shape> = mapOf(
+        ErrorCode.AUTH_INVALID_KEY to Shape(
+            ErrorStage.PROVIDER, false, listOf("revoked", "wrong_endpoint", "truncated_paste"),
+            listOf(
+                ErrorAction("edit_provider", mapOf("focus" to JsonValue.Str("key"))),
+                ErrorAction("check_base_url"),
+                ErrorAction("copy_diagnostics"),
+            ),
+        ),
+        ErrorCode.AUTH_INSUFFICIENT_QUOTA to Shape(
+            ErrorStage.PROVIDER, false, listOf("balance", "free_tier", "org_quota"),
+            listOf(ErrorAction("top_up"), ErrorAction("switch_model"), ErrorAction("manage_keys")),
+        ),
+        ErrorCode.RATE_LIMITED to Shape(
+            ErrorStage.PROVIDER, true, listOf("rpm", "concurrency", "daily_quota"),
+            listOf(
+                ErrorAction("retry_after", mapOf("ms" to JsonValue.Num("0"))),
+                ErrorAction("edit_provider"),
+                ErrorAction("manage_keys"),
+            ),
+        ),
+        ErrorCode.MODEL_NOT_FOUND to Shape(
+            ErrorStage.PROVIDER, false, listOf("retired", "typo", "endpoint_lacks_model"),
+            listOf(ErrorAction("refresh_models"), ErrorAction("edit_provider")),
+        ),
+        ErrorCode.PARAM_INVALID to Shape(
+            ErrorStage.PROVIDER, false, listOf("unsupported", "out_of_range", "mixed"),
+            listOf(ErrorAction("view_raw"), ErrorAction("edit_provider"), ErrorAction("switch_model")),
+        ),
+        ErrorCode.CONTEXT_OVERFLOW to Shape(
+            ErrorStage.PROVIDER, false, listOf("history", "attachment", "window"),
+            listOf(ErrorAction("reduce_context"), ErrorAction("switch_model"), ErrorAction("edit_provider")),
+        ),
+        ErrorCode.CONTENT_FILTERED to Shape(
+            ErrorStage.PROVIDER, false, listOf("input", "output", "region"),
+            listOf(ErrorAction("retry"), ErrorAction("switch_model")),
+        ),
+        ErrorCode.SERVER_ERROR to Shape(
+            ErrorStage.PROVIDER, true, listOf("fault", "restart", "region"),
+            listOf(ErrorAction("retry"), ErrorAction("switch_model"), ErrorAction("view_service_status")),
+        ),
+        ErrorCode.SERVER_OVERLOADED to Shape(
+            ErrorStage.PROVIDER, true, listOf("queue", "degraded", "capacity"),
+            listOf(
+                ErrorAction("retry_after", mapOf("ms" to JsonValue.Num("0"))),
+                ErrorAction("switch_model"),
+            ),
+        ),
+        ErrorCode.ENDPOINT_NOT_FOUND to Shape(
+            ErrorStage.PROVIDER, false, listOf("v1", "protocol", "path"),
+            listOf(
+                ErrorAction("check_base_url"),
+                ErrorAction("edit_provider"),
+                ErrorAction("open_docs", mapOf("topic" to JsonValue.Str("base_url"))),
+            ),
+        ),
+        ErrorCode.UNKNOWN_PROVIDER_ERROR to Shape(
+            ErrorStage.PROVIDER, false, listOf("format", "proxy", "relay"),
+            listOf(ErrorAction("view_raw"), ErrorAction("copy_diagnostics"), ErrorAction("switch_model")),
+        ),
+        ErrorCode.NET_CONNECTION_RESET to Shape(
+            ErrorStage.STREAM_READ, true, listOf("switch", "proxy", "server"),
+            listOf(ErrorAction("retry"), ErrorAction("check_proxy")),
+        ),
+        ErrorCode.NET_READ_TIMEOUT to Shape(
+            ErrorStage.STREAM_READ, true, listOf("queue", "buffer", "large"),
+            listOf(ErrorAction("retry"), ErrorAction("switch_model"), ErrorAction("check_proxy")),
+        ),
+        ErrorCode.FIRST_BYTE_TIMEOUT to Shape(
+            ErrorStage.FIRST_BYTE, true, listOf("queue", "buffer", "large"),
+            listOf(ErrorAction("retry"), ErrorAction("switch_model"), ErrorAction("check_proxy")),
+        ),
+        ErrorCode.PARSE_SSE_INVALID to Shape(
+            ErrorStage.PARSE, false, listOf("non_stream", "html_page", "json_error"),
+            listOf(ErrorAction("check_base_url"), ErrorAction("check_proxy"), ErrorAction("view_raw")),
+        ),
+        ErrorCode.PARSE_INCOMPLETE to Shape(
+            ErrorStage.PARSE, true, listOf("network", "server", "proxy"),
+            listOf(ErrorAction("retry"), ErrorAction("check_proxy")),
+        ),
+        ErrorCode.PARSE_EVENT_TOO_LARGE to Shape(
+            ErrorStage.PARSE, false, listOf("huge", "duplicated"),
+            listOf(ErrorAction("check_base_url"), ErrorAction("view_raw")),
+        ),
+        ErrorCode.INTERNAL to Shape(
+            ErrorStage.LOCAL, false, listOf("defect", "state"),
+            listOf(ErrorAction("copy_diagnostics"), ErrorAction("retry")),
+        ),
+    )
+
     public fun define(code: ErrorCode, facts: ProviderFacts): Definition {
+        val shape = requireNotNull(SHAPES[code]) { "no error definition for ${code.wire}" }
         val prefix = "errors.${code.wire}"
-        val causes = { slugs: List<String> -> slugs.map { "$prefix.cause.$it" } }
-        return when (code) {
-            ErrorCode.AUTH_INVALID_KEY -> Definition(
-                stage = ErrorStage.PROVIDER,
-                retryable = false,
-                causes = causes(listOf("revoked", "wrong_endpoint", "truncated_paste")),
-                actions = listOf(
-                    ErrorAction("edit_provider", mapOf("focus" to JsonValue.Str("key"))),
-                    ErrorAction("check_base_url"),
-                    ErrorAction("copy_diagnostics"),
-                ),
-            )
-            ErrorCode.AUTH_INSUFFICIENT_QUOTA -> Definition(
-                stage = ErrorStage.PROVIDER,
-                retryable = false,
-                causes = causes(listOf("balance", "free_tier", "org_quota")),
-                actions = buildList {
-                    if (facts.billingUrl != null) add(ErrorAction("top_up"))
-                    add(ErrorAction("switch_model"))
-                    add(ErrorAction("manage_keys"))
-                },
-            )
-            ErrorCode.RATE_LIMITED -> Definition(
-                stage = ErrorStage.PROVIDER,
-                retryable = true,
-                causes = causes(listOf("rpm", "concurrency", "daily_quota")),
-                actions = listOf(
-                    ErrorAction("retry_after", mapOf("ms" to JsonValue.Num("0"))),
-                    ErrorAction("edit_provider"),
-                    ErrorAction("manage_keys"),
-                ),
-            )
-            ErrorCode.MODEL_NOT_FOUND -> Definition(
-                stage = ErrorStage.PROVIDER,
-                retryable = false,
-                causes = causes(listOf("retired", "typo", "endpoint_lacks_model")),
-                actions = listOf(ErrorAction("refresh_models"), ErrorAction("edit_provider")),
-            )
-            ErrorCode.PARAM_INVALID -> Definition(
-                stage = ErrorStage.PROVIDER,
-                retryable = false,
-                causes = causes(listOf("unsupported", "out_of_range", "mixed")),
-                actions = listOf(ErrorAction("view_raw"), ErrorAction("edit_provider"), ErrorAction("switch_model")),
-            )
-            ErrorCode.CONTEXT_OVERFLOW -> Definition(
-                stage = ErrorStage.PROVIDER,
-                retryable = false,
-                causes = causes(listOf("history", "attachment", "window")),
-                actions = listOf(
-                    ErrorAction("reduce_context"),
-                    ErrorAction("switch_model"),
-                    ErrorAction("edit_provider"),
-                ),
-            )
-            ErrorCode.CONTENT_FILTERED -> Definition(
-                stage = ErrorStage.PROVIDER,
-                retryable = false,
-                causes = causes(listOf("input", "output", "region")),
-                actions = listOf(ErrorAction("retry"), ErrorAction("switch_model")),
-            )
-            ErrorCode.SERVER_ERROR -> Definition(
-                stage = ErrorStage.PROVIDER,
-                retryable = true,
-                causes = causes(listOf("fault", "restart", "region")),
-                actions = buildList {
-                    add(ErrorAction("retry"))
-                    add(ErrorAction("switch_model"))
-                    if (facts.statusUrl != null) add(ErrorAction("view_service_status"))
-                },
-            )
-            ErrorCode.SERVER_OVERLOADED -> Definition(
-                stage = ErrorStage.PROVIDER,
-                retryable = true,
-                causes = causes(listOf("queue", "degraded", "capacity")),
-                actions = listOf(
-                    ErrorAction("retry_after", mapOf("ms" to JsonValue.Num("0"))),
-                    ErrorAction("switch_model"),
-                ),
-            )
-            ErrorCode.ENDPOINT_NOT_FOUND -> Definition(
-                stage = ErrorStage.PROVIDER,
-                retryable = false,
-                causes = causes(listOf("v1", "protocol", "path")),
-                actions = listOf(
-                    ErrorAction("check_base_url"),
-                    ErrorAction("edit_provider"),
-                    ErrorAction("open_docs", mapOf("topic" to JsonValue.Str("base_url"))),
-                ),
-            )
-            ErrorCode.UNKNOWN_PROVIDER_ERROR -> Definition(
-                stage = ErrorStage.PROVIDER,
-                retryable = false,
-                causes = causes(listOf("format", "proxy", "relay")),
-                actions = listOf(ErrorAction("view_raw"), ErrorAction("copy_diagnostics"), ErrorAction("switch_model")),
-            )
-            ErrorCode.NET_CONNECTION_RESET -> Definition(
-                stage = ErrorStage.STREAM_READ,
-                retryable = true,
-                causes = causes(listOf("switch", "proxy", "server")),
-                actions = listOf(ErrorAction("retry"), ErrorAction("check_proxy")),
-            )
-            ErrorCode.NET_READ_TIMEOUT -> Definition(
-                stage = ErrorStage.STREAM_READ,
-                retryable = true,
-                causes = causes(listOf("queue", "buffer", "large")),
-                actions = listOf(ErrorAction("retry"), ErrorAction("switch_model"), ErrorAction("check_proxy")),
-            )
-            ErrorCode.FIRST_BYTE_TIMEOUT -> Definition(
-                stage = ErrorStage.FIRST_BYTE,
-                retryable = true,
-                causes = causes(listOf("queue", "buffer", "large")),
-                actions = listOf(ErrorAction("retry"), ErrorAction("switch_model"), ErrorAction("check_proxy")),
-            )
-            ErrorCode.PARSE_SSE_INVALID -> Definition(
-                stage = ErrorStage.PARSE,
-                retryable = false,
-                causes = causes(listOf("non_stream", "html_page", "json_error")),
-                actions = listOf(ErrorAction("check_base_url"), ErrorAction("check_proxy"), ErrorAction("view_raw")),
-            )
-            ErrorCode.PARSE_INCOMPLETE -> Definition(
-                stage = ErrorStage.PARSE,
-                retryable = true,
-                causes = causes(listOf("network", "server", "proxy")),
-                actions = listOf(ErrorAction("retry"), ErrorAction("check_proxy")),
-            )
-            ErrorCode.PARSE_EVENT_TOO_LARGE -> Definition(
-                stage = ErrorStage.PARSE,
-                retryable = false,
-                causes = causes(listOf("huge", "duplicated")),
-                actions = listOf(ErrorAction("check_base_url"), ErrorAction("view_raw")),
-            )
-            ErrorCode.INTERNAL -> Definition(
-                stage = ErrorStage.LOCAL,
-                retryable = false,
-                causes = causes(listOf("defect", "state")),
-                actions = listOf(ErrorAction("copy_diagnostics"), ErrorAction("retry")),
-            )
-        }
+        return Definition(
+            stage = shape.stage,
+            retryable = shape.retryable,
+            causes = shape.causes.map { "$prefix.cause.$it" },
+            actions = adjustActions(code, shape.actions, facts),
+        )
     }
+
+    /** 两个 action 只在 provider 报了对应 URL 时才出现（errors.md §3 的可见性规则）。 */
+    private fun adjustActions(code: ErrorCode, actions: List<ErrorAction>, facts: ProviderFacts): List<ErrorAction> =
+        when (code) {
+            ErrorCode.AUTH_INSUFFICIENT_QUOTA ->
+                if (facts.billingUrl != null) actions else actions.filter { it.a != "top_up" }
+            ErrorCode.SERVER_ERROR ->
+                if (facts.statusUrl != null) actions else actions.filter { it.a != "view_service_status" }
+            else -> actions
+        }
 }
 
 /** trace_id：UUIDv7（时间有序），非确定性字段，不参与 conformance 字节比对。 */
 public object TraceIds {
 
     private val random = SecureRandom()
+
+    /** 36 字符形态里插入连接符的下标（UUID 的 8-4-4-4-12 分节）。 */
+    private val DASH_POSITIONS: Set<Int> = setOf(4, 6, 8, 10)
 
     public fun newId(nowMs: Long = System.currentTimeMillis()): String {
         val bytes = ByteArray(16)
@@ -271,7 +251,7 @@ public object TraceIds {
         bytes[8] = ((bytes[8].toInt() and 0x3F) or 0x80).toByte()
         val hex = StringBuilder(36)
         for (i in 0 until 16) {
-            if (i == 4 || i == 6 || i == 8 || i == 10) hex.append('-')
+            if (i in DASH_POSITIONS) hex.append('-')
             hex.append(((bytes[i].toInt() shr 4) and 0x0F).toString(16))
             hex.append((bytes[i].toInt() and 0x0F).toString(16))
         }

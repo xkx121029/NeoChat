@@ -66,16 +66,14 @@ public class SseFramer(
     public fun feed(bytes: ByteArray, offset: Int = 0, length: Int = bytes.size - offset) {
         val buffer = mergePending(bytes, offset, length)
         val chars = CharBuffer.allocate(DECODE_BUFFER_CHARS)
-        while (true) {
+        var underflow = false
+        while (!underflow) {
             val result = decoder.decode(buffer, chars, false)
             chars.flip()
             if (chars.hasRemaining()) consume(chars.toString())
             chars.clear()
-            when {
-                result.isUnderflow -> break
-                result.isOverflow -> continue
-                else -> skipInvalidBytes(buffer, result)
-            }
+            if (result.isError) skipInvalidBytes(buffer, result)
+            underflow = result.isUnderflow
         }
         if (buffer.hasRemaining()) {
             pending = ByteArray(buffer.remaining()).also { buffer.get(it) }

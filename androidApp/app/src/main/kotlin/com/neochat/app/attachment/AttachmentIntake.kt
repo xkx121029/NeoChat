@@ -29,6 +29,8 @@ public class AttachmentIntake(
 
     public fun readText(localPath: String): String? = files.readText(localPath)
 
+    // 校验流水线：类型/大小/编码/PDF 各自早退，改单一出口要靠包裹类型或嵌套
+    @Suppress("ReturnCount")
     public suspend fun ingest(
         name: String,
         declaredMime: String?,
@@ -66,7 +68,7 @@ public class AttachmentIntake(
         return try {
             files.write(draft, bytes)
             IntakeOutcome.Accepted(draft)
-        } catch (failure: Exception) {
+        } catch (_: Exception) {
             IntakeOutcome.Rejected(AttachmentRejection.IO_FAILED)
         }
     }
@@ -82,7 +84,10 @@ public class AttachmentIntake(
             }
         } catch (cancel: CancellationException) {
             throw cancel
-        } catch (failure: Exception) {
+        } catch (_: Exception) {
+            PdfAttempt.Failed(AttachmentRejection.PDF_BROKEN)
+        } catch (_: LinkageError) {
+            // 剔除 bouncycastle 后，公钥加密类 PDF 会在类加载期失败；同样按"解析不了"处理，不冒泡到 UI。
             PdfAttempt.Failed(AttachmentRejection.PDF_BROKEN)
         }
     }

@@ -155,6 +155,8 @@ internal class SchemaCallback(
      * 自带引擎必带 FTS5：建不出来就是缺陷，直接抛。宿主 JVM 单测的平台 SQLite 没编 FTS5，
      * 那条路径上放过"缺模块"，`MessageIndex` 会探测到并跳过 FTS。
      */
+    // 驱动只给 RuntimeException，必须读它的 message 判断是否真的缺 fts5
+    @Suppress("TooGenericExceptionCaught")
     private fun createFullTextTable(connection: SQLiteConnection) {
         val ddl = context.resources.openRawResource(R.raw.schema_fts5).bufferedReader().use { it.readText() }
         try {

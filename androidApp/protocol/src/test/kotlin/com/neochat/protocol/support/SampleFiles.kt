@@ -48,7 +48,9 @@ internal object SampleFiles {
         )
     }
 
-    fun pattern(case: String): ChunkPattern = when (val raw = meta(case).field("chunk_pattern")?.stringOrNull() ?: "whole") {
+    fun pattern(case: String): ChunkPattern = when (
+        val raw = meta(case).field("chunk_pattern")?.stringOrNull() ?: "whole"
+    ) {
         "whole" -> ChunkPattern.Whole
         "lines" -> ChunkPattern.Lines
         else -> when {

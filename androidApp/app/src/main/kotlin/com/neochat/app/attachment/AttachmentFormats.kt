@@ -56,6 +56,18 @@ public object AttachmentFormats {
 
     private const val MAX_STEM_POINTS: Int = 48
 
+    private val PNG_MAGIC: ByteArray = byteArrayOf(
+        0x89.toByte(), 'P'.code.toByte(), 'N'.code.toByte(), 'G'.code.toByte(),
+    )
+
+    private val JPEG_MAGIC: ByteArray = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte())
+
+    private val GIF87A: ByteArray = "GIF87a".toByteArray(Charsets.US_ASCII)
+
+    private val GIF89A: ByteArray = "GIF89a".toByteArray(Charsets.US_ASCII)
+
+    private val RIFF_MAGIC: ByteArray = "RIFF".toByteArray(Charsets.US_ASCII)
+
     private val IMAGE_MIME_BY_EXTENSION: Map<String, String> = mapOf(
         "png" to "image/png",
         "jpg" to "image/jpeg",
@@ -101,18 +113,17 @@ public object AttachmentFormats {
         }
 
     /** PNG / JPEG / GIF / WebP 的文件头；不是这四种返回 null。 */
-    public fun sniffImageMime(bytes: ByteArray): String? {
-        val png = byteArrayOf(0x89.toByte(), 'P'.code.toByte(), 'N'.code.toByte(), 'G'.code.toByte())
-        if (bytes.startsWith(png)) return "image/png"
-        if (bytes.size >= 3 && bytes[0] == 0xFF.toByte() && bytes[1] == 0xD8.toByte() && bytes[2] == 0xFF.toByte()) {
-            return "image/jpeg"
-        }
-        if (bytes.size >= 6 && String(bytes, 0, 6, Charsets.US_ASCII) in setOf("GIF87a", "GIF89a")) return "image/gif"
-        val webp = bytes.size >= 12 &&
-            String(bytes, 0, 4, Charsets.US_ASCII) == "RIFF" &&
-            String(bytes, 8, 4, Charsets.US_ASCII) == "WEBP"
-        return if (webp) "image/webp" else null
+    public fun sniffImageMime(bytes: ByteArray): String? = when {
+        bytes.startsWith(PNG_MAGIC) -> "image/png"
+        bytes.startsWith(JPEG_MAGIC) -> "image/jpeg"
+        bytes.startsWith(GIF87A) || bytes.startsWith(GIF89A) -> "image/gif"
+        bytes.startsWith(RIFF_MAGIC) && textAt(bytes, 8, 4) == "WEBP" -> "image/webp"
+        else -> null
     }
+
+    /** 固定偏移处按 ASCII 读 [length] 个字符；越界回落到空串，让它匹配不上任何文件头。 */
+    private fun textAt(bytes: ByteArray, offset: Int, length: Int): String =
+        if (bytes.size >= offset + length) String(bytes, offset, length, Charsets.US_ASCII) else ""
 
     public fun sha256Hex(bytes: ByteArray): String =
         MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { byte -> "%02x".format(byte) }

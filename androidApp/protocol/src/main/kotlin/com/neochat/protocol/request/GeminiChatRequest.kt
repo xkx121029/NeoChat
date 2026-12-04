@@ -15,6 +15,11 @@ public data class GeminiProvider(
 )
 
 /** providers.md §3.5：Gemini generateContent 请求构造（角色合并、tool 结果形状、thinkingConfig）。 */
+/**
+ * 与 [AnthropicChatRequestBuilder] 同理：一个 provider 一个构造器，函数多是因为字段多，
+ * 不是职责多。抑制范围仅此对象。
+ */
+@Suppress("TooManyFunctions")
 public object GeminiChatRequestBuilder {
 
     private const val STREAM_SUFFIX: String = ":streamGenerateContent"
@@ -149,7 +154,11 @@ public object GeminiChatRequestBuilder {
         val name = message.toolCallId?.let { callNames[it] } ?: ""
         return message.parts.filterIsInstance<MessagePart.ToolResult>().map { result ->
             val parsed = runCatching { Json.parse(result.resultJson) }.getOrNull()
-            val response = if (parsed is JsonValue.Obj) parsed else Json.obj("result" to (parsed ?: JsonValue.Str(result.resultJson)))
+            val response = if (parsed is JsonValue.Obj) {
+                parsed
+            } else {
+                Json.obj("result" to (parsed ?: JsonValue.Str(result.resultJson)))
+            }
             Json.obj(
                 "functionResponse" to Json.obj(
                     "name" to JsonValue.Str(name),
@@ -165,7 +174,9 @@ public object GeminiChatRequestBuilder {
         sampling.temperature?.let { fields["temperature"] = num(it) }
         sampling.topP?.let { fields["topP"] = num(it) }
         sampling.maxOutputTokens?.let { fields["maxOutputTokens"] = JsonValue.Num(it.toString()) }
-        sampling.stop?.takeIf { it.isNotEmpty() }?.let { fields["stopSequences"] = JsonValue.Arr(it.map { value -> JsonValue.Str(value) }) }
+        sampling.stop?.takeIf { it.isNotEmpty() }?.let { stop ->
+            fields["stopSequences"] = JsonValue.Arr(stop.map { value -> JsonValue.Str(value) })
+        }
         sampling.seed?.let { fields["seed"] = JsonValue.Num(it.toString()) }
         sampling.frequencyPenalty?.let { fields["frequencyPenalty"] = num(it) }
         sampling.presencePenalty?.let { fields["presencePenalty"] = num(it) }
@@ -228,8 +239,10 @@ public object GeminiChatRequestBuilder {
     private fun parseJson(text: String): JsonValue =
         runCatching { Json.parse(text) }.getOrElse { JsonValue.Str(text) }
 
-    private fun num(value: Double): JsonValue =
-        JsonValue.Num(if (value == Math.floor(value) && !value.isInfinite()) value.toLong().toString() else value.toString())
+    private fun num(value: Double): JsonValue {
+        val integral = value == Math.floor(value) && !value.isInfinite()
+        return JsonValue.Num(if (integral) value.toLong().toString() else value.toString())
+    }
 
     /** providers.md §3.1：effort → thinkingBudget（与 Anthropic 的 effort→budget 同表）。 */
     private val EFFORT_BUDGETS: Map<String?, Long> = mapOf("low" to 1024L, "medium" to 4096L, "high" to 16384L)

@@ -83,18 +83,20 @@ internal class GeminiFrameDecoder(
 
         /** 跳过 JSON 前导空白与 UTF-8 BOM；返回首个有效字节下标，全为空白时返回 -1。 */
         fun firstSignificant(bytes: ByteArray): Int {
-            var index = 0
-            if (bytes.size >= 3 && bytes[0] == 0xEF.toByte() && bytes[1] == 0xBB.toByte() &&
-                bytes[2] == 0xBF.toByte()
-            ) {
-                index = 3
-            }
+            var index = if (hasBom(bytes)) 3 else 0
             while (index < bytes.size) {
-                val ch = bytes[index].toInt().toChar()
-                if (ch != ' ' && ch != '\t' && ch != '\r' && ch != '\n') return index
+                if (bytes[index].toInt().toChar() !in WHITESPACE) return index
                 index++
             }
             return -1
         }
+
+        private fun hasBom(bytes: ByteArray): Boolean {
+            if (bytes.size < BOM.size) return false
+            return bytes[0] == BOM[0] && bytes[1] == BOM[1] && bytes[2] == BOM[2]
+        }
+
+        private val BOM: ByteArray = byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte())
+        private val WHITESPACE: Set<Char> = setOf(' ', '\t', '\r', '\n')
     }
 }

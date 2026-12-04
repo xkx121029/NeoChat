@@ -94,6 +94,8 @@ public data class TurnRefs(
  * 持久化端口。界面层只依赖它，不依赖 Room；写路径全部排进单线程队列，保证
  * "先建消息、再追加正文、最后落状态" 的顺序与调用顺序一致。
  */
+// 会话仓库接口，方法与落盘用例一一对应；拆开会让实现类与调用方都多一层选择
+@Suppress("TooManyFunctions")
 public interface ChatStore {
 
     /** 冷启动：把上次残留的 `streaming` 扫成 `aborted`，返回最近的会话 id。 */

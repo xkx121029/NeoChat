@@ -8,6 +8,8 @@ import androidx.room.SkipQueryVerification
 import kotlinx.coroutines.flow.Flow
 
 /** 会话列表与软删。排序键与 DDL 的 `idx_conv_list` 一致；没有消息的会话按创建时间排。 */
+// Room @Dao：一个方法一条 SQL，拆开要在 @Database 里复制 dao 提供者并让事务跨接口
+@Suppress("TooManyFunctions")
 @Dao
 internal interface ConversationDao {
 
@@ -49,13 +51,18 @@ internal interface ConversationDao {
     @Query(
         "UPDATE conversation SET " +
             "active_leaf_message_id = :leaf, " +
-            "last_message_at = (SELECT MAX(created_at) FROM message WHERE conversation_id = :id AND deleted_at IS NULL), " +
-            "message_count = (SELECT COUNT(*) FROM message WHERE conversation_id = :id AND deleted_at IS NULL), " +
+            "last_message_at = (SELECT MAX(created_at) FROM message WHERE conversation_id = :id " +
+                "AND deleted_at IS NULL), " +
+            "message_count = (SELECT COUNT(*) FROM message WHERE conversation_id = :id " +
+                "AND deleted_at IS NULL), " +
             "updated_at = :at, rev = :rev, sync_version = sync_version + 1 WHERE id = :id",
     )
     suspend fun retouchAfterDelete(id: String, leaf: String?, at: Long, rev: String)
 
-    @Query("UPDATE conversation SET title = :title, updated_at = :at, rev = :rev, sync_version = sync_version + 1 WHERE id = :id AND title_auto = 1")
+    @Query(
+        "UPDATE conversation SET title = :title, updated_at = :at, rev = :rev, " +
+            "sync_version = sync_version + 1 WHERE id = :id AND title_auto = 1",
+    )
     suspend fun retitleIfAuto(id: String, title: String, at: Long, rev: String)
 
     @Query(
@@ -83,13 +90,18 @@ internal interface ConversationDao {
 }
 
 /** 消息树：`parent_id` + `sibling_index` 决定分支，`status` 的四种取值见 DDL。 */
+// Room @Dao：一个方法一条 SQL，拆开要在 @Database 里复制 dao 提供者并让事务跨接口
+@Suppress("TooManyFunctions")
 @Dao
 internal interface MessageDao {
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insert(entity: MessageEntity)
 
-    @Query("SELECT * FROM message WHERE conversation_id = :conversationId AND deleted_at IS NULL ORDER BY created_at ASC, sibling_index ASC")
+    @Query(
+        "SELECT * FROM message WHERE conversation_id = :conversationId AND deleted_at IS NULL " +
+            "ORDER BY created_at ASC, sibling_index ASC",
+    )
     suspend fun listForConversation(conversationId: String): List<MessageEntity>
 
     @Query(
@@ -102,6 +114,8 @@ internal interface MessageDao {
         "UPDATE message SET status = :status, finish_reason = :finishReason, error_json = :errorJson, " +
             "updated_at = :at, rev = :rev, sync_version = sync_version + 1 WHERE id = :id",
     )
+    // @Query 参数必须与 SQL 占位符一一对应，合并成对象就得改 SQL 与 schema 契约
+    @Suppress("LongParameterList")
     suspend fun settle(id: String, status: String, finishReason: String?, errorJson: String?, at: Long, rev: String)
 
     @Query("""
@@ -226,6 +240,8 @@ internal interface AppSettingDao {
 }
 
 /** provider / model / provider_key 三张表：设置页的增删改与顶栏模型切换都走这里。 */
+// Room @Dao：一个方法一条 SQL，拆开要在 @Database 里复制 dao 提供者并让事务跨接口
+@Suppress("TooManyFunctions")
 @Dao
 internal interface ProviderDao {
 
@@ -274,6 +290,8 @@ internal interface ProviderDao {
             "updated_at = :at, rev = :rev, sync_version = sync_version + 1 " +
             "WHERE id = :id AND deleted_at IS NULL",
     )
+    // @Query 参数必须与 SQL 占位符一一对应，合并成对象就得改 SQL 与 schema 契约
+    @Suppress("LongParameterList")
     suspend fun updateProvider(
         id: String,
         name: String,

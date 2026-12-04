@@ -131,7 +131,8 @@ class RequestBuilderTest {
             AttachmentBytes("image/png", "aGVsbG8=")
         }
         println("BODY image = ${Json.write(body)}")
-        val content = (body.field("messages")?.let { (it as JsonValue.Arr).items[0] }?.field("content")) as JsonValue.Arr
+        val firstMessage = (body.field("messages") as JsonValue.Arr).items[0]
+        val content = firstMessage.field("content") as JsonValue.Arr
         assertEquals("text", content.items[0].field("type")?.stringOrNull())
         assertEquals("image_url", content.items[1].field("type")?.stringOrNull())
         assertEquals(
@@ -157,7 +158,9 @@ class RequestBuilderTest {
 
     @Test
     fun `extra_body_json 合并进请求体顶层且请求字节可重复复用`() {
-        val request = ChatRequest(model = "m", messages = listOf(ChatMessage(ChatRole.USER, listOf(MessagePart.Text("x")))))
+        val request = ChatRequest(
+            model = "m", messages = listOf(ChatMessage(ChatRole.USER, listOf(MessagePart.Text("x")))),
+        )
         val spec1 = OpenAiChatRequestBuilder.build(request, provider.copy(extraBodyJson = "{\"top_k\":5}"))
         val spec2 = OpenAiChatRequestBuilder.build(request, provider.copy(extraBodyJson = "{\"top_k\":5}"))
         println("BODY extra = ${spec1.body.toString(Charsets.UTF_8)}")

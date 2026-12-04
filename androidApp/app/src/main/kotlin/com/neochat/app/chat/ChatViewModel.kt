@@ -54,6 +54,8 @@ import com.neochat.protocol.request.ChatMessage as RequestMessage
  * 落盘与请求是两条线：`beginTurn` 先写库（拿到 db id），随后每个流事件先追加 part 再更新界面；
  * 界面上的消息 id 是进程内短 id，`databaseIds` 负责映射到库里的 UUIDv7。
  */
+// 整屏唯一 VM：动作、副作用、落盘与错误对象在这里汇合；构造参数多是为了可测的默认值注入，包成参数对象不减少耦合
+@Suppress("TooManyFunctions", "LongParameterList")
 public class ChatViewModel(
     private val engine: ChatEngine,
     private val provider: ProviderConfigStore,
@@ -405,6 +407,8 @@ public class ChatViewModel(
         }
     }
 
+    // 落盘失败的任何 Throwable 都要转成 INTERNAL 错误对象，不能让异常穿到 UI 线程
+    @Suppress("TooGenericExceptionCaught")
     private suspend fun beginTurn(submission: ChatSubmission): TurnRefs? = try {
         store.beginTurn(
             ensureConversation(),
@@ -417,6 +421,8 @@ public class ChatViewModel(
         null
     }
 
+    // 落盘失败的任何 Throwable 都要转成 INTERNAL 错误对象，不能让异常穿到 UI 线程
+    @Suppress("TooGenericExceptionCaught")
     private suspend fun beginRetry(parentLocalId: Long?): TurnRefs? = try {
         store.beginRetry(ensureConversation(), parentLocalId?.let { databaseIds[it] }, provider.config.model)
     } catch (failure: Throwable) {
@@ -601,10 +607,9 @@ public class ChatViewModel(
      * 与第一次发出的请求保持一致）。开关关掉或默认提示词为空时返回 null，请求里就没有 system。
      */
     private fun firstTurnSystemPrompt(submission: ChatSubmission): String? {
-        if (submission.history.count { it.role == MessageRole.USER } > 1) return null
+        val firstTurn = submission.history.count { it.role == MessageRole.USER } <= 1
         val settings = mutablePromptSettings.value
-        if (!settings.autoApply) return null
-        val body = settings.defaultBody.trim()
+        val body = settings.defaultBody.trim().takeIf { firstTurn && settings.autoApply }.orEmpty()
         if (body.isEmpty()) return null
         return PromptVariables.resolve(body, variableValues(userInput = null)).text.ifBlank { null }
     }

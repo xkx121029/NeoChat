@@ -28,6 +28,11 @@ public data class OpenAiChatProvider(
 )
 
 /** providers.md §3.2：OpenAI Chat Completions 请求构造（含自定义 base_url 与 header）。 */
+/**
+ * 与另外两个 provider 构造器同理：函数数量由请求体字段数量决定，拆开不会降低复杂度。
+ * 抑制范围仅此对象。
+ */
+@Suppress("TooManyFunctions")
 public object OpenAiChatRequestBuilder {
 
     private const val CHAT_COMPLETIONS_SUFFIX: String = "/chat/completions"

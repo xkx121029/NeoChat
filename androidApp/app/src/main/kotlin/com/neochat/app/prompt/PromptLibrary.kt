@@ -25,6 +25,8 @@ public object PromptLibrary {
         return rows.mapNotNull(::template)
     }
 
+    // 六段必填校验按出现顺序早退，改单一出口会引入非空断言
+    @Suppress("ReturnCount")
     private fun template(value: JsonValue): PromptTemplate? {
         val row = value.asObjOrNull() ?: return null
         val id = row.field("id")?.stringOrNull()?.takeIf { it.isNotBlank() } ?: return null

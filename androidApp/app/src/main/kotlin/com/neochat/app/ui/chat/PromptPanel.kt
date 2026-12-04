@@ -73,6 +73,8 @@ import com.neochat.app.ui.theme.neoStyle
  * [initialQuery] 是输入框里 "/" 之后那段文字，打开即作为搜索词。
  * 选中即回调 [onSelect] 并关闭；用户自建的行带删除入口，内置行只读。
  */
+// 面板同时承担列表/编辑/设置三态，回调即它的 API
+@Suppress("LongParameterList")
 @Composable
 public fun PromptPanel(
     templates: List<PromptTemplate>,
@@ -458,8 +460,14 @@ private fun PromptSettingsDialog(initial: PromptSettings, onSave: (PromptSetting
     )
 }
 
+// 编辑对话框的表单状态与三个动作在同一 remember 作用域内，拆开要往下传同一份可变状态
+@Suppress("LongMethod")
 @Composable
-private fun PromptEditDialog(chinese: Boolean, onSave: (String, PromptCategory, String) -> Unit, onDismiss: () -> Unit) {
+private fun PromptEditDialog(
+    chinese: Boolean,
+    onSave: (String, PromptCategory, String) -> Unit,
+    onDismiss: () -> Unit,
+) {
     var title by remember { mutableStateOf("") }
     var body by remember { mutableStateOf("") }
     var category by remember { mutableStateOf(PromptCategory.WRITING) }

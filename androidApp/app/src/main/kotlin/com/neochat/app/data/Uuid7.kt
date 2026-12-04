@@ -10,6 +10,9 @@ internal object Uuid7 {
 
     private val random: SecureRandom = SecureRandom()
 
+    /** 36 字符形态里插入连接符的下标（UUID 的 8-4-4-4-12 分节）。 */
+    private val DASH_POSITIONS: Set<Int> = setOf(4, 6, 8, 10)
+
     fun next(millis: Long): String {
         val bytes = ByteArray(16)
         random.nextBytes(bytes)
@@ -23,7 +26,7 @@ internal object Uuid7 {
         bytes[8] = (bytes[8].toInt() and 0x3F or 0x80).toByte()
         val hex = StringBuilder(36)
         for (index in bytes.indices) {
-            if (index == 4 || index == 6 || index == 8 || index == 10) hex.append('-')
+            if (index in DASH_POSITIONS) hex.append('-')
             hex.append(HEX[(bytes[index].toInt() shr 4) and 0x0F])
             hex.append(HEX[bytes[index].toInt() and 0x0F])
         }

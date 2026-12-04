@@ -31,56 +31,71 @@ internal class GeminiJsonArraySplitter(
         var index = offset
         val end = offset + length
         while (index < end && phase != Phase.DONE) {
-            val byte = bytes[index]
-            if (phase == Phase.BEFORE_ARRAY) {
-                if (byte == OPEN_BRACKET) {
-                    phase = Phase.IN_ARRAY
-                } else if (!isWhitespace(byte)) {
-                    throw IllegalStateException("gemini array mode expects a leading '['")
-                }
-                index++
-                continue
-            }
-            if (inString) {
-                append(byte)
-                when {
-                    escaped -> escaped = false
-                    byte == BACKSLASH -> escaped = true
-                    byte == QUOTE -> inString = false
-                }
-                index++
-                continue
-            }
-            when (byte) {
-                QUOTE -> {
-                    inString = true
-                    append(byte)
-                }
-                OPEN_BRACE, OPEN_BRACKET -> {
-                    depth++
-                    append(byte)
-                }
-                CLOSE_BRACE -> {
-                    if (depth > 0) depth--
-                    append(byte)
-                    if (depth == 0) emit()
-                }
-                CLOSE_BRACKET -> {
-                    if (depth > 0) {
-                        depth--
-                        append(byte)
-                        if (depth == 0) emit()
-                    } else {
-                        emit()
-                        phase = Phase.DONE
-                        onComplete()
-                    }
-                }
-                COMMA -> if (depth == 0) emit() else append(byte)
-                else -> if (!(depth == 0 && isWhitespace(byte))) append(byte)
-            }
+            consume(bytes[index])
             index++
         }
+    }
+
+    private fun consume(byte: Byte) {
+        when {
+            phase == Phase.BEFORE_ARRAY -> beforeArray(byte)
+            inString -> inQuotedString(byte)
+            else -> inStructure(byte)
+        }
+    }
+
+    private fun beforeArray(byte: Byte) {
+        if (byte == OPEN_BRACKET) {
+            phase = Phase.IN_ARRAY
+            return
+        }
+        check(isWhitespace(byte)) { "gemini array mode expects a leading '['" }
+    }
+
+    /** 字符串内部：只跟踪转义与闭合引号，其余字节原样进缓冲。 */
+    private fun inQuotedString(byte: Byte) {
+        append(byte)
+        when {
+            escaped -> escaped = false
+            byte == BACKSLASH -> escaped = true
+            byte == QUOTE -> inString = false
+        }
+    }
+
+    private fun inStructure(byte: Byte) {
+        when (byte) {
+            QUOTE -> {
+                inString = true
+                append(byte)
+            }
+            OPEN_BRACE, OPEN_BRACKET -> {
+                depth++
+                append(byte)
+            }
+            CLOSE_BRACE -> closeBrace()
+            CLOSE_BRACKET -> closeBracket()
+            COMMA -> if (depth == 0) emit() else append(byte)
+            else -> if (depth > 0 || !isWhitespace(byte)) append(byte)
+        }
+    }
+
+    private fun closeBrace() {
+        if (depth > 0) depth--
+        append(CLOSE_BRACE)
+        if (depth == 0) emit()
+    }
+
+    /** 顶层 `]` 结束整个数组；嵌套 `]` 与 `}` 一样只减深度。 */
+    private fun closeBracket() {
+        if (depth > 0) {
+            depth--
+            append(CLOSE_BRACKET)
+            if (depth == 0) emit()
+            return
+        }
+        emit()
+        phase = Phase.DONE
+        onComplete()
     }
 
     private fun append(byte: Byte) {

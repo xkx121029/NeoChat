@@ -34,6 +34,18 @@ android {
         disable += setOf("GradleDependency", "NewerVersionAvailable", "AndroidGradlePluginVersion")
     }
 
+    // 包体：我们只做文本层抽取，不做渲染与签名。bouncycastle 的 PQC 属性表在 APK 里占 8 MB，
+    // pdfbox 自带的 LiberationSans 只有排版时才用；两者都不影响 PDFTextStripper 的产出。
+    packaging {
+        resources {
+            excludes += setOf(
+                "org/bouncycastle/pqc/**",
+                "assets/com/tom_roush/pdfbox/resources/ttf/**",
+                "com/tom_roush/pdfbox/resources/ttf/**",
+            )
+        }
+    }
+
     testOptions {
         unitTests.isIncludeAndroidResources = true
         unitTests.all {
@@ -69,7 +81,10 @@ dependencies {
     implementation(libs.room.runtime)
     implementation(libs.room.ktx)
     implementation(libs.sqlite.bundled)
-    implementation(libs.pdfbox.android)
+    implementation(libs.pdfbox.android) {
+        // 公钥加密/签名才用 bouncycastle；标准口令加密走 JCE。剔除后这类 PDF 会降级成 PDF_BROKEN。
+        exclude(group = "org.bouncycastle")
+    }
     ksp(libs.room.compiler)
 
     testImplementation(libs.junit.jupiter)

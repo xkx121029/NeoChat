@@ -127,6 +127,11 @@ public class SseStreamClient(
         }
     }
 
+    /**
+     * 超时被映射成规范的 FIRST_BYTE_TIMEOUT / NET_READ_TIMEOUT 错误对象（errors.md §4），
+     * 错误对象里不放 JVM 异常文本（会泄露实现细节），所以超时异常本身不参与构造。
+     */
+    @Suppress("SwallowedException")
     private fun readStream(call: Call, config: StreamConfig, state: StreamState, session: StreamSession) {
         val facts = config.facts()
         try {
@@ -157,13 +162,14 @@ public class SseStreamClient(
 
     private fun pump(stream: InputStream, state: StreamState, session: StreamSession) {
         val buffer = ByteArray(READ_BUFFER_BYTES)
-        while (!state.isClosed()) {
-            val read = stream.read(buffer)
-            if (read < 0) break
-            if (read == 0) continue
-            state.touch()
-            session.feed(buffer, 0, read)
-            if (session.isTerminated()) return
+        var read = stream.read(buffer)
+        while (!state.isClosed() && read >= 0) {
+            if (read > 0) {
+                state.touch()
+                session.feed(buffer, 0, read)
+                if (session.isTerminated()) return
+            }
+            read = stream.read(buffer)
         }
         if (!session.isTerminated() && !state.cancelRequested) session.endOfStream()
     }

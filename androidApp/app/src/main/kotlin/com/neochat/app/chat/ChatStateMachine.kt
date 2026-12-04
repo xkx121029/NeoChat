@@ -8,6 +8,8 @@ import com.neochat.protocol.errors.ErrorObject
  * 纯状态机：输入是用户意图与 `StreamEvent`，输出是不可变的 [ChatUiState]。
  * 不碰线程、不碰 Android、不碰网络，因此可以用一串事件直接断言状态序列（见 `ChatStateMachineTest`）。
  */
+// 每个方法是一个界面动作（提交/停止/增量/附件绑定/删改重生成），共用同一份 state；拆类会把状态一致性藏进跨文件
+@Suppress("TooManyFunctions")
 public class ChatStateMachine {
 
     public var state: ChatUiState = ChatUiState()
@@ -74,7 +76,8 @@ public class ChatStateMachine {
     public fun submit(model: String? = null): ChatSubmission? {
         val text = state.draft.trim()
         val ready = state.pending.filter { it.status == AttachmentStatus.READY }
-        if ((text.isEmpty() && ready.isEmpty()) || state.isBusy || state.attachmentsBlocking) return null
+        val nothingToSend = text.isEmpty() && ready.isEmpty()
+        if (nothingToSend || state.isBusy || state.attachmentsBlocking) return null
         val history = state.messages.mapNotNull { it.asTurn() } + ChatTurn(MessageRole.USER, text, ready)
         state = state.copy(
             sessionStarted = true,
@@ -167,9 +170,8 @@ public class ChatStateMachine {
      * 旧回复留在库里可回退。
      */
     public fun regenerate(messageId: Long, model: String? = null): ChatSubmission? {
-        if (state.isBusy) return null
         val index = state.messages.indexOfFirst { it.id == messageId && it.role == MessageRole.ASSISTANT }
-        if (index <= 0) return null
+        if (state.isBusy || index <= 0) return null
         val kept = state.messages.take(index)
         val lastUser = kept.lastOrNull { it.role == MessageRole.USER } ?: return null
         state = state.copy(phase = ChatPhase.CONNECTING, messages = kept + assistantMessage(model))
