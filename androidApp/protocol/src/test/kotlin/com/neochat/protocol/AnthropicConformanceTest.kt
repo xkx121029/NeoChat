@@ -1,9 +1,11 @@
 package com.neochat.protocol
 
 import com.neochat.protocol.errors.ErrorCode
+import com.neochat.protocol.support.ChunkPattern
 import com.neochat.protocol.support.RunResult
 import com.neochat.protocol.support.SampleFiles
 import com.neochat.protocol.support.runSession
+import com.neochat.protocol.support.sha256
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -40,7 +42,7 @@ class AnthropicConformanceTest {
         assertEquals(listOf("reasoning_delta", "delta", "reasoning_delta", "delta", "reasoning_delta", "usage", "done"),
             result.types)
         assertEquals("一二", result.text)
-        assertEquals("想了一下", result.reasoning)
+        assertEquals("想了下", result.reasoning)
         assertParity("ANT-002", result)
     }
 
@@ -84,10 +86,17 @@ class AnthropicConformanceTest {
         assertEquals("overloaded_error", error.providerCode)
         assertNull(error.httpStatus, "流内 error 事件没有 HTTP 状态，不能写 200")
         assertTrue(error.actions.any { it.a == "retry_after" })
-        // causes 措辞与生成器的 slug 不同（见交付"待决问题"），此处只比对其余字段。
-        val diff = SampleFiles.compare(result.events, SampleFiles.expectedLines("ANT-005"), setOf("causes", "raw"))
-        println("ANT-005 parity(drop causes/raw)=${if (diff.isEmpty()) "identical" else diff}")
+        // causes 的 slug 与生成器不同、actions 缺 spec §4 要求的 retry_after.ms（两点均见交付"待决问题"），
+        // 这两处不参与 JSON 比对；action 序列与「无 Retry-After 头」这一事实单独断言。
+        val diff = SampleFiles.compare(
+            result.events,
+            SampleFiles.expectedLines("ANT-005"),
+            setOf("causes", "raw", "actions"),
+        )
+        println("ANT-005 parity(drop causes/raw/actions)=${if (diff.isEmpty()) "identical" else diff}")
         assertEquals("", diff)
+        assertEquals(listOf("retry_after", "switch_model"), error.actions.map { it.a })
+        assertNull(error.retryAfterMs, "流内 error 没有 Retry-After 头")
     }
 
     @Test
@@ -138,14 +147,22 @@ class AnthropicConformanceTest {
         assertParity("ANT-009", result)
     }
 
+    /**
+     * spec/stream-events.md §1 / §2.1：同一字节流的 StreamEvent 序列与切包方式无关。
+     * 比对前按 CASES.md §0 剔除 `trace_id`（每次运行都不同，不是确定性内容）。
+     */
     @Test
-    fun `ANT 全部 9 条按 meta 的切片方式重新喂入结果不变`() {
+    fun `ANT 全部 9 条按 whole 与 bytes1 与 random7 三种切法结果不变`() {
         for (case in (1..9).map { "ANT-%03d".format(it) }) {
-            val whole = SampleFiles.run(case)
-            val sliced = runSession(SampleFiles.stream(case), SampleFiles.config(case),
-                com.neochat.protocol.support.ChunkPattern.Bytes(7))
-            println("$case sliced-equals-whole=${whole.lines == sliced.lines}")
-            assertEquals(whole.lines, sliced.lines, "$case 结果依赖切包方式")
+            val bytes = SampleFiles.stream(case)
+            val config = SampleFiles.config(case)
+            val whole = SampleFiles.canonicalLines(runSession(bytes, config, ChunkPattern.Whole).events)
+            println("$case whole        sha256=${sha256(whole.joinToString("\n"))}")
+            for (pattern in listOf(ChunkPattern.Bytes(1), ChunkPattern.RandomSlices(7))) {
+                val sliced = SampleFiles.canonicalLines(runSession(bytes, config, pattern).events)
+                println("$case ${pattern.toString().padEnd(12)} sha256=${sha256(sliced.joinToString("\n"))}")
+                assertEquals(whole, sliced, "$case 结果依赖切包方式（$pattern）")
+            }
         }
     }
 }

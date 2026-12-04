@@ -46,7 +46,8 @@ class GeminiArrayModeTest {
         assertEquals(1L, usage.counts.cached)
         assertEquals(2L, usage.counts.reasoning)
         assertEquals(7L, usage.counts.total)
-        assertEquals(FinishReason.STOP, result.done()?.finishReason)
+        // spec §4.4：本流已发出过 tool_call_*，finishReason 一律映射为 tool_calls。
+        assertEquals(FinishReason.TOOL_CALLS, result.done()?.finishReason)
         assertNull(result.failed())
         assertEquals(1L, result.trace["gemini_mode_array"])
     }
@@ -65,12 +66,18 @@ class GeminiArrayModeTest {
 
     @Test
     fun `数组模式末尾缺少右括号时按 EOF 宽容路径收尾`() {
-        val truncated = json.substringBeforeLast("}]}]")
+        // 只去掉数组自己的收尾 `]`，让最后一个元素保持完整（finishReason 才可能被看到）。
+        // 原先的 substringBeforeLast("}]}]") 把元素的 `}]}` 也一起削掉，构造的是 PARSE_INCOMPLETE 场景。
+        val truncated = json.dropLast(1)
         val session = StreamSession(StreamConfig(protocol = StreamProtocol.GEMINI))
         slice(truncated.toByteArray(Charsets.UTF_8), ChunkPattern.Bytes(5)).forEach { session.feed(it) }
         session.endOfStream()
         val result = RunResult(session.events(), session.trace.snapshot())
         println("GEM-ARRAY-truncated events=${result.lines}")
-        assertEquals(FinishReason.STOP, result.done()?.finishReason)
+        assertEquals(listOf("delta", "tool_call_delta", "tool_call_end", "delta", "usage", "done"), result.types)
+        assertEquals(expectedText, result.text)
+        // 本流含 functionCall，spec §4.4 要求一律 tool_calls；EOF 宽容路径的判据是「补出了 done 而不是 failed」。
+        assertEquals(FinishReason.TOOL_CALLS, result.done()?.finishReason)
+        assertNull(result.failed())
     }
 }

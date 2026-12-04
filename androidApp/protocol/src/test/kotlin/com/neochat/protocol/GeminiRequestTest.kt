@@ -38,7 +38,8 @@ class GeminiRequestTest {
             GeminiChatRequestBuilder.endpoint(provider, "gemini-2.0-flash"),
         )
         val withExtra = provider.copy(extraQuery = mapOf("zeta" to "1", "alt" to "json", "alpha" to "2"))
-        println("GEM endpoint+extra=${GeminiChatRequestBuilder.endpoint(withExtra, "m", trace)}")
+        // 诊断打印不带 trace：带 trace 的调用会再计一次 query_override，断言就变成数调用次数。
+        println("GEM endpoint+extra=${GeminiChatRequestBuilder.endpoint(withExtra, "m")}")
         assertEquals(
             "https://generativelanguage.googleapis.com/v1beta/models/m:streamGenerateContent?alt=json&alpha=2&zeta=1",
             GeminiChatRequestBuilder.endpoint(withExtra, "m", trace),

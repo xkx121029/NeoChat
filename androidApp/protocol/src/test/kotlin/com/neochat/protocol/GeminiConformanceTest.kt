@@ -1,8 +1,11 @@
 package com.neochat.protocol
 
 import com.neochat.protocol.errors.ErrorCode
+import com.neochat.protocol.support.ChunkPattern
 import com.neochat.protocol.support.RunResult
 import com.neochat.protocol.support.SampleFiles
+import com.neochat.protocol.support.runSession
+import com.neochat.protocol.support.sha256
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -95,13 +98,22 @@ class GeminiConformanceTest {
         assertParity("GEM-006", result)
     }
 
+    /**
+     * spec/stream-events.md §1 / §4.4：事件序列与切包方式无关。比对前按 CASES.md §0
+     * 剔除 `trace_id`（每次运行不同）。
+     */
     @Test
-    fun `GEM 全部 6 条按 3 字节重新喂入结果不变`() {
+    fun `GEM 全部 6 条按 whole 与 bytes1 与 random7 三种切法结果不变`() {
         for (case in (1..6).map { "GEM-%03d".format(it) }) {
-            val whole = SampleFiles.run(case)
-            val sliced = SampleFiles.run(case, chunk = com.neochat.protocol.support.ChunkPattern.Bytes(3))
-            println("$case sliced-equals-whole=${whole.lines == sliced.lines}")
-            assertEquals(whole.lines, sliced.lines, "$case 结果依赖切包方式")
+            val bytes = SampleFiles.stream(case)
+            val config = SampleFiles.config(case)
+            val whole = SampleFiles.canonicalLines(runSession(bytes, config, ChunkPattern.Whole).events)
+            println("$case whole        sha256=${sha256(whole.joinToString("\n"))}")
+            for (pattern in listOf(ChunkPattern.Bytes(1), ChunkPattern.RandomSlices(7))) {
+                val sliced = SampleFiles.canonicalLines(runSession(bytes, config, pattern).events)
+                println("$case ${pattern.toString().padEnd(12)} sha256=${sha256(sliced.joinToString("\n"))}")
+                assertEquals(whole, sliced, "$case 结果依赖切包方式（$pattern）")
+            }
         }
     }
 }

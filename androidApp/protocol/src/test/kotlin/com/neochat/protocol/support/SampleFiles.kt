@@ -93,6 +93,13 @@ internal object SampleFiles {
         return report.toString()
     }
 
+    /**
+     * 事件序列的规范字节行：按 CASES.md §0 剔除 `trace_id` / `request_id` 后逐条序列化。
+     * 两次运行的 `trace_id` 必然不同（UUIDv7），比对切包一致性时必须走这里而不是 `lines`。
+     */
+    fun canonicalLines(events: List<StreamEvent>, dropFields: Set<String> = emptySet()): List<String> =
+        events.map { Json.write(canonical(it.toJson(), dropFields)) }
+
     private fun canonical(event: JsonValue.Obj, dropFields: Set<String>): JsonValue.Obj {
         val error = event.field("error")?.asObjOrNull() ?: return event
         val cleaned = error.fields

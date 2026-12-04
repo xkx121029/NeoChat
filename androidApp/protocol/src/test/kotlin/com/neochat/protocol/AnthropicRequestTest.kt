@@ -159,7 +159,11 @@ class AnthropicRequestTest {
         println("ANT tool_choice auto=${Json.write(auto.field("tool_choice")!!)}")
         assertEquals("{\"type\":\"auto\"}", Json.write(auto.field("tool_choice")!!))
         assertEquals("{\"type\":\"any\"}", Json.write(required.field("tool_choice")!!))
-        assertEquals("{\"type\":\"tool\",\"name\":\"search\"}", Json.write(named.field("tool_choice")!!))
+        // JSON 对象键序无语义（Json.write 统一按键名排序），结构化比对而不是比字符串。
+        assertEquals(
+            Json.obj("type" to JsonValue.Str("tool"), "name" to JsonValue.Str("search")),
+            named.field("tool_choice"),
+        )
         val toolName = ((auto.field("tools") as JsonValue.Arr).items[0] as JsonValue.Obj).field("name").toStringOf()
         assertEquals("search", toolName)
     }

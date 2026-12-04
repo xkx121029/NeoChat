@@ -49,9 +49,15 @@ internal class Failure(
  */
 internal object ProviderErrorCodes {
 
-    /** Anthopic 先看 `error.type`（更具体），再看 HTTP 状态码。 */
-    fun anthropic(status: Int?, failure: Failure): ErrorCode =
-        anthropicType(failure) ?: anthropicStatus(status)
+    /**
+     * Anthropic 先看 `error.type`（更具体）。errors.md §5.3 表末：type 存在但不认识时一律
+     * `UNKNOWN_PROVIDER_ERROR`，不得回落到状态码（400 + 未知 type 不是「参数错误」）。
+     * 只有响应体里没有 type 时才按 HTTP 状态码分类。
+     */
+    fun anthropic(status: Int?, failure: Failure): ErrorCode {
+        if (failure.type == null) return anthropicStatus(status)
+        return anthropicType(failure) ?: ErrorCode.UNKNOWN_PROVIDER_ERROR
+    }
 
     fun gemini(status: Int, failure: Failure): ErrorCode = when {
         status == 400 -> geminiBad(failure)
